@@ -267,31 +267,21 @@ clean:
 	(cd pce;$(MAKE) clean)
 
 
-dostest.img: binaries Makefile 
-	(cd pce;$(MAKE) binaries)
-	cp dosbase.img dostest.img
-	-for i in $(DOSTOOLS) $(CPM86TOOLS);do \
-	    mcopy -o -i dostest.img $$i ::`basename $$i|tr abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ` ; \
-    done
-	mdir -w -i dostest.img ::*.*
+dostest.img: binaries Makefile
+	@set -e; work=$$(mktemp -d ./.media.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
+	mformat -C -i "$$work/dos.img" -t 40 -h 2 -s 8 ::; \
+	mcopy -o -i "$$work/dos.img" $(DOSTOOLS) $(CPM86TOOLS) ::; \
+	mv "$$work/dos.img" $@
 
-cpmtest.img: binaries Makefile test.txt env.dat
-	(cd pce;$(MAKE) binaries)
-	cp cpmbase.img $@
-	rm -f tmp.img
-	python3 tools/cpm86twist.py untwist $@ tmp.img
-	cpmcp -f cpm86-320 tmp.img $(PCETOOLS) 0:
-	cpmcp -f cpm86-320 tmp.img $(CPM86TOOLS) 0:
-	cpmcp -f cpm86-320 tmp.img $(EXTRAS) 0:
-	cpmcp -f cpm86-320 tmp.img test.txt 0:
-	#cpmcp -f cpm86-320 tmp.img *.h *.lib 0:
-	cpmcp -f cpm86-320 tmp.img startup.0 0:
-	cpmcp -f cpm86-320 tmp.img env.dat 0:
-	cpmls -F -f cpm86-320 tmp.img 0:*.*
-	python3 tools/cpm86twist.py twist tmp.img $@
-	rm -f tmp.img
+cpmtest.img: binaries Makefile test.txt startup.0 env.dat diskdefs ref/bootsect.bin ref/loader.bin tools/pack_floppy_320.py tools/pack_floppy_order.py
+	@set -e; work=$$(mktemp -d ./.media.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
+	python3 tools/pack_floppy_320.py "$$work/logical.img" --format cpm86-320 --boot ref/bootsect.bin --loader ref/loader.bin; \
+	cpmcp -f cpm86-320 "$$work/logical.img" $(PCETOOLS) $(CPM86TOOLS) $(EXTRAS) test.txt startup.0 env.dat 0:; \
+	python3 tools/pack_floppy_order.py twist "$$work/logical.img" "$$work/physical.img"; \
+	mv "$$work/physical.img" $@
 
-test: cpmtest
+.PHONY: test dosplus
+test: check-c check-ball check-asm check-ripple check-seg-fixture
 
 ccpmtest: cpmtest.img
 	@./ccpm86
@@ -339,3 +329,10 @@ cmdseg.o: cmdseg.c cmdseg.h
 .PHONY: check-seg
 check-seg:
 	python3 tools/testseg.py
+
+.PHONY: check-seg-fixture check-seg-pce
+check-seg-fixture:
+	python3 tools/testseg.py --fixture
+
+check-seg-pce:
+	python3 tools/testseg.py --pce

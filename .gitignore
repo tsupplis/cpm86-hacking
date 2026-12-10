@@ -28,3 +28,7 @@ rom
 **/*.map
 **/.vscode
 **/push
+
+!/rom/
+!/ref/*.img
+__pycache__/

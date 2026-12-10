@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Local CMD segment tests: host bounds and real Aztec code in emu2 (no PCE)."""
+"""Verify CMD segment bounds on the host and with a compiled Aztec probe."""
 from pathlib import Path
+import argparse
 import os
 import subprocess
 import tempfile
@@ -87,6 +88,20 @@ NATIVE = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include "cmdseg.h"
+#ifdef FIXTURE
+#include <regs.h>
+#include <x86.h>
+/* The base page stores the last valid byte offset as three little-endian bytes.
+   Supply only the fixture lengths. The loader still supplies the group segments. */
+static void fixture_length(unsigned group, unsigned last) {
+    struct SREGS regs;
+    unsigned offset = (group - 1) * 6;
+    segread(&regs);
+    pokeb(offset, regs.ds, last & 255);
+    pokeb(offset + 1, regs.ds, last >> 8);
+    pokeb(offset + 2, regs.ds, 0);
+}
+#endif
 static char block[17];
 static char large[32768];
 static void check(int ok, int line) { if (!ok) { printf("FAIL cmdseg line %d\n",line); exit(1); } }
@@ -94,6 +109,10 @@ static void check(int ok, int line) { if (!ok) { printf("FAIL cmdseg line %d\n",
 int main(void) {
     cmdseg h,a,b;
     unsigned i;
+#ifdef FIXTURE
+    fixture_length(CMD_EXTRA, 65535U);
+    fixture_length(CMD_AUX1, 15U);
+#endif
     need(cmdseg_open(&h,CMD_EXTRA,CMD_RDWR)==0);
     need(cmdseg_size(&h)==65536UL);
     need(cmdseg_read(&h,large,32768U)==32768L);
@@ -137,6 +156,11 @@ def run(args, cwd):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--fixture', action='store_true', help='supply known descriptor lengths in emu2')
+    mode.add_argument('--pce', action='store_true', help='use the CP/M-86 loader in PCE')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='cmdseg-') as name:
         folder = Path(name)
         (folder/'host.c').write_text(HOST)
@@ -147,13 +171,18 @@ def main():
         for name in ('cmdseg.h','cmdseg.c'):
             (folder/name).write_bytes((ROOT/name).read_bytes())
         for source,obj in [('cmdseg.c','cmdseg.o'),('native.c','native.o')]:
-            run(['aztec43_acc','-target=cpm86','-I.','-squeeze','-c','-o',obj,source],folder)
+            flags = ['-DFIXTURE'] if args.fixture and source == 'native.c' else []
+            run(['aztec43_acc','-target=cpm86','-I.','-squeeze',*flags,'-c','-o',obj,source],folder)
         run(['aztec43_acc','-target=cpm86','-o','probe.cmd','native.o','cmdseg.o'],folder)
         (folder/'extra.bin').write_bytes(b'EXTRA')
         (folder/'aux.bin').write_bytes(b'AUX1')
         run(['cmdmod','-t','EXTRA','-s','extra.bin','-n','10000','-m','10000','probe.cmd','2'],folder)
         run(['cmdmod','-t','AUX1','-s','aux.bin','probe.cmd','3'],folder)
-        output=run([os.environ.get('EMU2','emu2'),'probe.cmd'],folder)
+        if args.pce:
+            from segpce import run_probe
+            output = run_probe(ROOT, folder)
+        else:
+            output=run([os.environ.get('EMU2','emu2'),'probe.cmd'],folder)
         if 'PASS native:' not in output or 'FAIL' in output:
             raise RuntimeError(output)
         print(output.replace('\r\n','\n'),end='')

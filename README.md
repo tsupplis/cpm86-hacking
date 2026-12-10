@@ -300,3 +300,14 @@ remain independent. Directories remain excluded by RM's file-only scan.
 Verification: disposable live tests cover FAT normal/SYSTEM/HIDDEN/READ-ONLY
 listing and deletion, plus original CP/M-86 1.1 and CCP/M-86 3.1 SYSTEM/RO
 selection and force deletion. No BDOS 230 dependency is introduced.
+
+### Regression and disk images
+
+Run `make test` for the host and emu2 suites. The segment fixture supplies
+the CP/M-86 descriptor lengths for the allocated EXTRA and AUX1 groups.
+Run `make check-seg-pce` to test the descriptors written by the actual CP/M-86
+loader. Set `PCE` to select the emulator executable. Run `make dist`
+to build the archives and the 320 KiB CP/M and DOS data disks. Disk creation
+uses Python 3, cpmtools and mtools. Interactive PCE sessions are available
+with `make cpmtest`, `make ccpmtest`, `make cdos41test`, `make dosplus`
+and `make dostest`. Their boot disks and firmware are in `ref/` and `rom/`.

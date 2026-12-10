@@ -13,7 +13,7 @@ for filename in ('conio.c','getch.c'):
     while depth:
         depth += (text[end]=='{')-(text[end]=='}'); end+=1
     body=text[start:end]
-    declaration=re.search(r'^static char .*getch_buffer.*;',text,re.M).group()
+    declaration='\n'.join(re.findall(r'^static (?:char|int) getch_[^;]+;',text,re.M))
     source=r'''
 #include <stdio.h>
 #include <stdlib.h>

@@ -565,15 +565,13 @@ them automatically.
 
 ### Validation
 
-Run `make check-seg` for host boundary tests and compiled Aztec execution in
-`emu2`; no PCE is launched. The host fixture replaces descriptor lookup and
+Run `make check-seg-pce` for host boundary tests and the compiled Aztec probe
+on CP/M-86 under PCE. Use `make check-seg` to run the same probe in emu2. The host fixture replaces descriptor lookup and
 memory copying at link time. Native tests exercise EXTRA/AUX lookup, far copies,
 zero counts, buffers crossing DS, and the final byte of a 64 KiB group.
 
 The [DRI System Guide, section 2.6](https://www.bitsavers.org/pdf/digitalResearch/cpm-86/CPM-86_System_Guide_Jun81.pdf)
-defines the descriptor length as the last byte offset. Older local `emu2`
-builds wrote byte counts instead. This is corrected in
-`cpm86-crossdev/archive/emu2`; the test now uses descriptors unchanged.
+defines the descriptor length as the last byte offset. Some `emu2` builds write byte counts instead and fail the segment test.
 Set `EMU2=/path/to/emu2 make check-seg` to select a particular build.
 
 A separate PCE check booted the actual CP/M-86 1.1 and CCP/M-86 3.1 images and
