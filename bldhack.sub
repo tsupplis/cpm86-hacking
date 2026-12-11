@@ -1,11 +1,13 @@
 as os.asm
 as gfx.asm
+as qcall.asm
+cc -D__CPM86__ -Ip: -Ic: queue.c
 cc -D__CPM86__ -Ip: -Ic: util.c
 cc -D__CPM86__ -Ip: -Ic: dirent.c
 cc -D__CPM86__ -Ip: -Ic: conio.c
 cc -D__CPM86__ -Ip: -Ic: dpb.c
 cc -D__CPM86__ -Ip: -Ic: debug.c
-lb util.lib util.o conio.o dirent.o dpb.o debug.o os.o gfx.o
+lb util.lib queue.o qcall.o util.o conio.o dirent.o dpb.o debug.o os.o gfx.o
 cc -D__CPM86__ -Ip: -Ic: dump.c
 sqz dump.o
 ln -o dump.cmd dump.o util.lib p:c.lib

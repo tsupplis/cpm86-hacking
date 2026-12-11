@@ -15,6 +15,7 @@
 7. [Submit Files & Process Chaining (`sub.h`)](#7-submit-files--process-chaining-subh)
 8. [Debug Utilities (`debug.h`)](#8-debug-utilities-debugh)
 9. [CMD Segment Views (`cmdseg.h`)](#9-cmd-segment-views-cmdsegh)
+10. [Native Queues (`queue.h`)](#10-native-queues-queueh)
 
 ---
 
@@ -621,3 +622,34 @@ Limits of this experiment:
 - Do not substitute this tick delay for Ladder's `Delay(1)`. Game pacing should
   use elapsed time; preserving its 7–100 ms movement intervals needs a decision
   about timer resolution and achievable rendering speed.
+
+## 10. Native Queues (`queue.h`)
+
+Include `queue.h` and link with `util.lib`. `int queue_supported(void)` returns
+nonzero on the two supported systems, CCP/M-86 3.1 and Concurrent DOS 4.1.
+Check this before calling `int queue(int function, void *block)`. Each queue
+operation returns zero on success or the native BDOS error code.
+
+Keep zero-initialized blocks and payload buffers in the caller's data segment.
+Queue names occupy exactly eight bytes, padded with spaces. For a transfer of
+one record, set `request.count = 1` and point `request.buffer` at storage for
+the full record, including padding. The kernel copies the record bytes.
+
+| Operation | Block | Behavior |
+|---|---|---|
+| `QMAKE` | `queue_desc_t` | Supply the name, record length in bytes, and number of slots. Creates an empty queue. |
+| `QOPEN` | `queue_request_t` | Supply the name. On success the kernel fills `handle`. Reuse this request for I/O. |
+| `QREAD`, `QWRITE` | `queue_request_t` | Read or write a record, sleeping while the queue is empty or full respectively. |
+| `QTRYREAD`, `QTRYWRITE` | `queue_request_t` | Return immediately. `QEMPTY` and `QFULL` distinguish contention from other errors. |
+| `QDELETE` | `queue_request_t` | Delete the queue by handle after all participants have finished using it. |
+
+For a binary semaphore, the creator sets `flags = QF_MX`, `length = 0` and
+`slots = 1`, opens the queue, and writes the initial token once. Other
+participants open it by name. A read acquires the token and a write releases
+it. Zero-length records need no payload buffer. See `bridge.c` for the
+two-process handoff and `qdemo.c` for fixed-size message I/O.
+
+For register-level access, `unsigned qcall(int function, void *block, int *detail)`
+returns BX and stores CX through the caller's near data-segment pointer.
+Queue calls return `0xffff` on error. Function 12 returns the version word
+in AX and leaves `detail` untouched.

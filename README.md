@@ -36,6 +36,8 @@ A cleaned-up distribution and kernel is available at https://github.com/tsupplis
 | `cls` | Clear the screen | `cls` targets VT52; `clsansi` targets VT100/ANSI terminals. |
 | `pause` | Wait for a keystroke | CP/M-86 submit tool. |
 | `wait` | Wait for n seconds (1-9) | BIOS timer on BDOS `22h`; BDOS delay on later CP/M-family systems, including Concurrent. |
+| `jobctl`, `jobexec` | Single-worker command queue | On CCP/M-86 3.1 or Concurrent DOS 4.1, run `JOBCTL START` on a spare virtual console. From another, use `JOBCTL SUBMIT command [args]`. Four commands can wait while one runs. After the last submission, use `JOBCTL STOP` to finish queued work and release the worker console. |
+| `bridge` | Two trains share a single-track bridge | On CCP/M-86 3.1 or Concurrent DOS 4.1, run `BRIDGE EAST` and `BRIDGE WEST` on separate virtual consoles. Space enters or leaves the bridge. A red signal clears automatically when the other train leaves. Run `BRIDGE CLOSE` after both exit. |
 | `qdemo` | Native message queue demo | Build with `make qdemo.cmd` (Aztec C 4.3 toolchain). Run `QDEMO` under CCP/M-86 3.1 or Concurrent DOS 4.1 (BDOS `1431h` or `1441h`). |
 | `ver` | Display BDOS and operating-system version | Identifies the CP/M-86 family; `dosver.com` is the DOS-family PC-MODE counterpart, including DR DOS and Concurrent DOS probes. |
 | `mem` | Display available and system memory | DOS PC-MODE counterparts: `dosmem.com` uses the DOS 2+ resize-allocation probe when available, with a PSP fallback for DOS 1. Both show the BIOS conventional-memory total. |
@@ -48,6 +50,11 @@ A cleaned-up distribution and kernel is available at https://github.com/tsupplis
 | `bwrose` | Hercules mystic rose demo | (720x348): all 45 chords between 10 points on a circle. |
 | `getch` | Keyboard scanner | `dosgetch.com` is the DOS counterpart. |
 | `zpdump` | Dump the zero page | `pspdump.com` is the DOS counterpart and supports `-c` to call DOS `int 21h` function `26h` before dumping the new PSP. |
+
+`make disks.zip` builds two 320 KB CP/M-86 floppies. Use `cpm86-bin.img`
+for the command-line tools, `UTIL.LIB` and its C headers. Use `cpm86-demo.img`
+for JOBCTL, JOBEXEC, QDEMO, the console and graphics demos, and sample files. The archive also includes the DOS-format
+compatibility disk, `dos-bin.img`.
 
 The C graphics library provides `gfx_mode`, `gfx_palette`, `gfx_palette_entry`,
 `gfx_dac_entry`, `gfx_pixel` and `gfx_text`. See [Graphics compatibility and hardware limits](GRAPHICS.md)

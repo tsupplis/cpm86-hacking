@@ -16,9 +16,11 @@ RM=rm -f
 
 CPM86TOOLS=rm.cmd more.cmd copycon.cmd dump.cmd mode.cmd ls.cmd \
     cls.cmd pause.cmd reboot.cmd ver.cmd touch.cmd wc.cmd \
-    atinit.cmd attime.cmd ciotest.cmd ball.cmd ballc.cmd mandel.cmd getch.cmd \
-    printenv.cmd mem.cmd zpdump.cmd wait.cmd prepoch.cmd sine.cmd rose.cmd \
-    bwrose.cmd ripple.cmd
+    atinit.cmd attime.cmd printenv.cmd mem.cmd zpdump.cmd wait.cmd prepoch.cmd
+CPM86DEMOS=ciotest.cmd getch.cmd ball.cmd ballc.cmd mandel.cmd sine.cmd \
+    rose.cmd bwrose.cmd ripple.cmd qdemo.cmd bridge.cmd jobctl.cmd jobexec.cmd
+LIBFILES=util.lib $(wildcard *.h)
+DEMODATA=test.txt startup.0 env.dat
 DOSTOOLS=dosver.com dosenv.com pspdump.com dosmem.com \
     dosgetch.com
 EXTRAS=clsansi.cmd rtctime.cmd rtcinit.cmd
@@ -27,23 +29,23 @@ PCETOOLS=pce/pceexit.cmd pce/pcever.cmd pce/pcemnt.cmd pce/pcetime.cmd \
 
 all: binaries
 
-binaries: $(CPM86TOOLS) $(DOSTOOLS) $(EXTRAS)
+binaries: $(CPM86TOOLS) $(CPM86DEMOS) $(DOSTOOLS) $(EXTRAS)
 	(cd pce;$(MAKE) binaries)
 
 dist: cpm86-lib.zip cpm86-bin.zip pce-bin.zip dos-bin.zip disks.zip
 
-disks.zip: cpm86-bin.img dos-bin.img
-	zip disks.zip cpm86-bin.img dos-bin.img
+disks.zip: cpm86-bin.img cpm86-demo.img dos-bin.img
+	zip $@ $^
 
-cpm86-lib.zip: util.lib $(wildcard *.h)
+cpm86-lib.zip: $(LIBFILES)
 	rm -f cpm86-lib.zip
-	zip cpm86-lib.zip util.lib *.h
+	zip cpm86-lib.zip $(LIBFILES)
 
 dos-bin.zip cpm86-bin.zip pce-bin.zip: binaries
 	rm -f pce-bin.zip
 	zip pce-bin.zip $(PCETOOLS) 
 	rm -f cpm86-bin.zip
-	zip cpm86-bin.zip $(CPM86TOOLS) 
+	zip cpm86-bin.zip $(CPM86TOOLS) $(CPM86DEMOS)
 	rm -f dos-bin.zip
 	zip dos-bin.zip $(DOSTOOLS) 
 
@@ -89,7 +91,26 @@ ls.cmd: ls.o util.lib
 ciotest.cmd: ciotest.o util.lib
 	$(LD) $(CPM86_LDFLAGS) -o $@ $^
 
-qdemo.cmd: qdemo.o qcall.o
+jobctl.cmd: jobctl.o util.lib
+	$(LD) $(CPM86_LDFLAGS) -o $@ $^
+
+jobexec.cmd: jobexec.o util.lib
+	$(LD) $(CPM86_LDFLAGS) -o $@ $^
+
+jobctl.o: jobctl.c util.h queue.h
+	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
+
+jobexec.o: jobctl.c util.h queue.h
+	$(CC) $(CPM86_CFLAGS) -DJOBEXEC -c -o $@ $<
+
+bridge.cmd: bridge.o util.lib
+	$(LD) $(CPM86_LDFLAGS) -o $@ $^
+
+bridge.o: bridge.c util.h queue.h
+
+qdemo.o queue.o: queue.h
+
+qdemo.cmd: qdemo.o util.lib
 	$(LD) $(CPM86_LDFLAGS) -o $@ $^
 
 qcall.o: qcall.asm
@@ -164,7 +185,7 @@ mode.cmd: mode.o util.lib
 more.cmd: more.o
 	$(LD) $(CPM86_LDFLAGS) -o $@ $<
 
-util.lib: cmdseg.o spawn.o util.o conio.o dirent.o dpb.o debug.o time.o os.o gfx.o gfxbios.o sub.o subfile.o
+util.lib: queue.o qcall.o cmdseg.o spawn.o util.o conio.o dirent.o dpb.o debug.o time.o os.o gfx.o gfxbios.o sub.o subfile.o
 	rm -f $@
 	$(AR) $@ $^
 
@@ -261,22 +282,27 @@ dosver.obj: dosver.asm
 	[ -f "$@" ]
 
 clean:
-	$(RM) *.o *.h86 *.log *.sym *.prn *.lst *.obj $(CPM86TOOLS) $(DOSTOOLS) qdemo.cmd util.lib
+	$(RM) *.o *.h86 *.log *.sym *.prn *.lst *.obj $(CPM86TOOLS) $(DOSTOOLS) $(CPM86DEMOS) util.lib
 	$(RM) dosver.exe $(EXTRAS)
-	$(RM) cpmtest.img ccpmtest.img cpm86-bin.img dostest.img dos-bin.img
+	$(RM) cpmtest.img ccpmtest.img cpm86-bin.img cpm86-demo.img dostest.img dos-bin.img
 	(cd pce;$(MAKE) clean)
 
 
 dostest.img: binaries Makefile
 	@set -e; work=$$(mktemp -d ./.media.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
 	mformat -C -i "$$work/dos.img" -t 40 -h 2 -s 8 ::; \
-	mcopy -o -i "$$work/dos.img" $(DOSTOOLS) $(CPM86TOOLS) ::; \
+	mcopy -o -i "$$work/dos.img" $(DOSTOOLS) $(CPM86TOOLS) $(filter-out qdemo.cmd bridge.cmd jobctl.cmd jobexec.cmd,$(CPM86DEMOS)) ::; \
 	mv "$$work/dos.img" $@
 
-cpmtest.img: binaries Makefile test.txt startup.0 env.dat diskdefs ref/bootsect.bin ref/loader.bin tools/pack_floppy_320.py tools/pack_floppy_order.py
+cpmtest.img: MEDIA_FILES=$(PCETOOLS) $(CPM86TOOLS) $(EXTRAS) $(LIBFILES)
+cpmtest.img: binaries $(LIBFILES)
+cpm86-demo.img: MEDIA_FILES=$(CPM86DEMOS) $(DEMODATA)
+cpm86-demo.img: $(CPM86DEMOS) $(DEMODATA)
+
+cpmtest.img cpm86-demo.img: Makefile diskdefs ref/bootsect.bin ref/loader.bin tools/pack_floppy_320.py tools/pack_floppy_order.py
 	@set -e; work=$$(mktemp -d ./.media.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
 	python3 tools/pack_floppy_320.py "$$work/logical.img" --format cpm86-320 --boot ref/bootsect.bin --loader ref/loader.bin; \
-	cpmcp -f cpm86-320 "$$work/logical.img" $(PCETOOLS) $(CPM86TOOLS) $(EXTRAS) test.txt startup.0 env.dat 0:; \
+	cpmcp -f cpm86-320 "$$work/logical.img" $(MEDIA_FILES) 0:; \
 	python3 tools/pack_floppy_order.py twist "$$work/logical.img" "$$work/physical.img"; \
 	mv "$$work/physical.img" $@
 

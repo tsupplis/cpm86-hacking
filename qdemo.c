@@ -1,65 +1,41 @@
 #include <stdio.h>
 #include <string.h>
+#include "queue.h"
 
-/* Concurrent queue ABI. Near pointers are offsets in the BDOS work segment. */
-#define QMAKE 134
-#define QOPEN 135
-#define QDELETE 136
-#define QTRYREAD 138
-#define QTRYWRITE 140
-#define QEMPTY 14
-#define QFULL 15
-#define QNOTFOUND 9
+/*
+ * Exercise the native queue API with one process acting as both endpoints.
+ * A one-slot queue makes empty and full deterministic: neither operation
+ * needs another process to wake it. The data is compared after reading,
+ * and a final open verifies that deletion removed the name.
+ *
+ * The eight bytes are a fixed-size record. "HELLO" happens to be text;
+ * BDOS copies all eight bytes, including the zero padding.
+ */
 #define MSGLEN 8
 
-static struct qdesc {
-    unsigned link;
-    unsigned char net, origin;
-    unsigned flags;
-    char name[8];
-    unsigned length, slots, readers, writers, count, head, buffer;
-} descriptor;
-
-static struct qparams {
-    unsigned char flags, net;
-    unsigned address, count;
-    char *buffer;
-    char name[8];
-} params;
-
+/* Keep BDOS blocks and message bytes in the work segment. */
+static queue_desc_t descriptor;
+static queue_request_t params;
 static char payload[MSGLEN];
 static char message[MSGLEN] = "HELLO";
-static int detail;
-
-extern unsigned qcall();
-
-static int queue(fn, block, expected)
+/* Empty and full are expected outcomes in this demo. Check the precise
+ * error so that an unrelated failure cannot satisfy a test. */
+static int expect(fn, block, expected)
 int fn, expected;
-char *block;
+void *block;
 {
-    unsigned result;
-
-    result = qcall(fn, block, &detail);
-    if ((expected == 0 && result == 0) ||
-        (expected != 0 && result == 0xffff && detail == expected))
-        return 1;
-    printf("BDOS %d: result %04X, error %d (expected %d)\n",
-           fn, result, detail, expected);
+    int result = queue(fn, block);
+    if (result == expected) return 1;
+    printf("BDOS %d returned %d (expected %d).\n", fn, result, expected);
     return 0;
 }
 
 int main()
 {
     int ok;
-    unsigned version;
 
-    version = qcall(12, 0, &detail);
-    if (version != 0x1431 && version != 0x1441) {
+    if (!queue_supported()) {
         puts("QDEMO requires CCP/M-86 3.1 or Concurrent DOS 4.1.");
-        return 1;
-    }
-    if (sizeof(descriptor) != 28 || sizeof(params) != 16) {
-        puts("Unexpected queue structure layout.");
         return 1;
     }
     memcpy(descriptor.name, "QDEMO41 ", 8);
@@ -68,30 +44,34 @@ int main()
     descriptor.slots = 1;
     params.count = 1;
     params.buffer = payload;
-    if (!queue(QMAKE, (char *)&descriptor, 0))
+    /* Create before opening: a name collision belongs to another owner.
+     * Only the process that successfully created this queue deletes it. */
+    if (!expect(QMAKE, &descriptor, 0))
         return 1;
-    if (!queue(QOPEN, (char *)&params, 0)) {
+    if (!expect(QOPEN, &params, 0)) {
         puts("Cannot obtain a handle to delete QDEMO41.");
         return 1;
     }
 
     memcpy(payload, message, MSGLEN);
-    ok = queue(QTRYREAD, (char *)&params, QEMPTY) &&
-         queue(QTRYWRITE, (char *)&params, 0) &&
-         queue(QTRYWRITE, (char *)&params, QFULL);
+    /* A failed second write must leave the first message available.
+     * Clearing the destination before reading rules out a stale-buffer pass. */
+    ok = expect(QTRYREAD, &params, QEMPTY) &&
+         expect(QTRYWRITE, &params, 0) &&
+         expect(QTRYWRITE, &params, QFULL);
     if (ok) {
         memset(payload, 0, MSGLEN);
-        ok = queue(QTRYREAD, (char *)&params, 0);
+        ok = expect(QTRYREAD, &params, 0);
         if (ok && memcmp(payload, message, MSGLEN) != 0) {
             puts("Queue payload mismatch.");
             ok = 0;
         }
         if (ok)
-            ok = queue(QTRYREAD, (char *)&params, QEMPTY);
+            ok = expect(QTRYREAD, &params, QEMPTY);
     }
-    if (!queue(QDELETE, (char *)&params, 0))
+    if (!expect(QDELETE, &params, 0))
         return 1;
-    if (!queue(QOPEN, (char *)&params, QNOTFOUND) || !ok)
+    if (!expect(QOPEN, &params, QNOTFOUND) || !ok)
         return 1;
     puts("QDEMO PASS: empty, full, payload, deleted");
     return 0;
