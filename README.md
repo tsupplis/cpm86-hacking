@@ -45,7 +45,7 @@ A cleaned-up distribution and kernel is available at https://github.com/tsupplis
 | `mem` | Display available and system memory | DOS PC-MODE counterparts: `dosmem.com` uses the DOS 2+ resize-allocation probe when available, with a PSP fallback for DOS 1. Both show the BIOS conventional-memory total. |
 | `ball` | CGA bouncing-ball demo | CP/M-86 assembly source in `ball.a86`; built with `asm86`, then `gencmd 8080`. CP/M-86 1.1 and DOS Plus use BIOS mode setup; CCP/M-86 3.1 and later Concurrent releases use XIOS console modes, BDOS keyboard/delay calls and CGA framebuffer drawing. Stock XIOS requires CGA; the patched CCP/M kernel also supports EGA/VGA. Press a normal key to exit. Based on https://www.z80cpu.eu/mirrors/klaw/bouncy.zip. |
 | `ballc` | CGA bouncing-ball demo | Runtime graphics backend: BIOS on BDOS `22h`, `>=60h` or non-Concurrent `41h` (DOS Plus); XIOS on Concurrent `31h..5Fh`. |
-| `mandel` | Simple Ascii art demo | - |
+| `mandel` | Mandelbrot set | ASCII by default. Use `mandel -g` or `mandel -G` for 640x480 VGA in 16 colors. Press any key to return to text mode, including during rendering. |
 | `sine` | EGA sine wave demo | 640×350 sine plot with axes and labels. BIOS backend, or patched XIOS with EGA (>=128 KB)/VGA. |
 | `rose` | VGA mystic rose demo | Mode 12h (640×480, 16 colours): all 45 chords between 10 points on a circle, coloured by span. BIOS backend, or patched XIOS with VGA. |
 | `ripple` | VGA ripple demo | Mode 12h (640×480, 16 colours): coloured 3D ripple curves fading outward from a central crest, with hidden lines removed. BIOS backend, or patched XIOS with VGA. |

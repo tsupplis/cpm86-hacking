@@ -132,7 +132,7 @@ dump.cmd: dump.o util.lib
 mandel.cmd: mandel.o util.lib Makefile
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter-out Makefile,$^) -mfloat=auto -lm
 
-mandel.o: mandel.c
+mandel.o: mandel.c conio.h gfx.h
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
 ballc.cmd: ballc.o util.lib
