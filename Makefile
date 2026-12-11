@@ -313,7 +313,7 @@ dos-bin.img: binaries Makefile
 	mcopy -o -i "$$work/dos.img" $(DOSTOOLS) $(CPM86TOOLS) $(filter-out tiles.cmd clip.cmd qdemo.cmd bridge.cmd jobctl.cmd jobexec.cmd,$(CPM86DEMOS)) ::; \
 	mv "$$work/dos.img" $@
 
-cpm86-bin.img: MEDIA_FILES=$(PCETOOLS) $(CPM86TOOLS) $(EXTRAS) $(LIBFILES)
+cpm86-bin.img: MEDIA_FILES=$(PCETOOLS) $(CPM86TOOLS) $(EXTRAS) $(LIBFILES) dosver.com dosmem.com dosenv.com
 cpm86-bin.img: binaries $(LIBFILES)
 cpm86-demo.img: MEDIA_FILES=$(CPM86DEMOS) $(DEMODATA)
 cpm86-demo.img: $(CPM86DEMOS) $(DEMODATA)
@@ -330,6 +330,9 @@ test: check-c check-ball check-asm check-ripple check-seg-fixture
 
 cpmtest ccpmtest cdos32test cdos41test cdos62test dosplus dostest: cpm86-bin.img cpm86-demo.img
 cdos32test cdos62test dosplus dostest: dos-bin.img
+
+ccpmntest:
+	@./ccpm86n
 
 ccpmtest:
 	@./ccpm86

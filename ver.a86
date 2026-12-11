@@ -4,7 +4,7 @@
 ;*-------------------------------------------------------------------------
 ;  VER.A86 - Native CP/M-86 family version reporter
 ;
-;  Queries BDOS function 12h (INT E0h) to identify CP/M-86, MP/M-86,
+;  Queries BDOS function 0Ch (INT E0h) to identify CP/M-86, MP/M-86,
 ;  Concurrent CP/M-86, Concurrent DOS, Multiuser DOS, or DOS Plus.  Where a
 ;  family exposes a separate operating-system version, function A3h supplies
 ;  it; the base BDOS version is always displayed.
@@ -104,6 +104,7 @@ print_os_ver:
             jmp     print_ver_base
 print_ver_base:
             pop     ax
+            push    ax              ; retain the full BDOS version/type
             lea     si, msg_ver_hdr
             call    print_str  
             xor     ah,ah
@@ -121,6 +122,39 @@ print_ver_base:
             call    print_uint16
             lea     si, msg_nl
             call    print_str  
+            pop     ax
+            cmp     ah,14h          ; Concurrent process descriptor layout
+            jne     print_ver_end
+            cmp     al,31h
+            jb      print_ver_end
+            cmp     al,41h
+            ja      print_ver_end
+            ; P_PDADR returns the current descriptor in ES:BX. Parent links
+            ; share that segment. Bound the walk as in os.asm's pc_lookup.
+            push    es
+            mov     cx,9Ch
+            int     0E0h
+            mov     cx,64
+pc_parent:
+            or      bx,bx
+            jz      pc_done
+            mov     ax,es:8[bx]     ; process name starts at offset 8
+            cmp     ax,4350h        ; "PC"
+            jne     pc_next
+            mov     ax,es:10[bx]
+            cmp     ax,6D54h        ; "Tm"
+            jne     pc_next
+            mov     al,es:12[bx]
+            cmp     al,'p'
+            jne     pc_next
+            lea     si,msg_pcmode
+            call    print_str
+            jmp     pc_done
+pc_next:
+            mov     bx,es:1Eh[bx]   ; parent descriptor offset
+            loop    pc_parent
+pc_done:
+            pop     es
 print_ver_end:
             pop     dx
             pop     cx
@@ -140,6 +174,7 @@ msg_cdosxm  db      'Concurrent DOS XM ',0
 msg_cdos    db      'Concurrent DOS ',0
 msg_mdos    db      'Multiuser DOS ',0
 msg_dosp    db      'DOS Plus ',0
+msg_pcmode  db      'PC-MODE',13,10,0
 msg_ver_hdr db      'BDOS ',0
 msg_ver_sep db      ', ',0
 msg_nl      db      13,10,0
