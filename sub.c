@@ -34,6 +34,9 @@ static void fcb_reset(void)
 
 int sub_open(int flags)
 {
+    if (flags != SUB_CREATE && flags != SUB_APPEND)
+        return -1;
+
     _created = 0;
     _base    = 0;
     fcb_reset();
@@ -45,11 +48,16 @@ int sub_open(int flags)
             _fcb[32] = (char)_base;
             return 0;
         }
+        /* Open can fail for an existing file. BDOS 17 writes a directory
+         * record to DMA; keep it in our work buffer. Only create on a miss. */
         fcb_reset();
+        bdos(26, _buf);
+        if ((bdos(17, _fcb) & 0xFF) != 0xFF)
+            return -1;
+    } else {
+        /* SUB_CREATE explicitly replaces the previous stack. */
+        bdos(19, _fcb);
     }
-
-    /* BDOS 19: delete (ignore error -- file may not exist) */
-    bdos(19, _fcb);
     fcb_reset();
 
     /* BDOS 22: make (create) */

@@ -7,14 +7,14 @@
 #include <conio.h>
 #include <util.h>
 #include <gfx.h>
+#include "gfxpriv.h"
 
-int gfx_bios_mode(), gfx_bios_palette(), gfx_bios_pixel(), gfx_bios_text();
-int gfx_bios_read();
-int gfx_cga_clear(), gfx_cga_byte(), gfx_cga_palette(), gfx_cga_font();
-int gfx_ega_caps(), gfx_ega_clear(), gfx_ega_byte(), gfx_ega_font();
-int gfx_hgc_byte(), gfx_hgc_detect(), gfx_hgc_graphics(), gfx_hgc_text();
+int gfx_bios_mode(), gfx_bios_palette(), gfx_bios_pixel();
+int gfx_cga_clear(), gfx_cga_palette();
+int gfx_ega_caps(), gfx_ega_clear();
+int gfx_hgc_detect(), gfx_hgc_graphics(), gfx_hgc_text();
 int gfx_hgc_clear();
-int gfx_vga_clear(), gfx_vga_byte(), gfx_vga_dac();
+int gfx_vga_clear(), gfx_vga_dac();
 int gfx_bios_palette_entry(), gfx_bios_dac();
 
 #define BACKEND_BIOS    1
@@ -22,7 +22,8 @@ int gfx_bios_palette_entry(), gfx_bios_dac();
 
 static int backend = 0;
 static int hgc_direct = 0;      /* Hercules driven by the program itself */
-static int current_mode = MODE_TEXT;
+static gfx_view_t view = { MODE_TEXT, 0, 0 };
+static const gfx_render_t *render;
 static int palette_reg = 0;
 
 /* Native XIOS capability bits returned by the selector-30 probe. */
@@ -87,16 +88,8 @@ static int mode_height(mode)
 /* A zero-sized viewport also covers startup before the first mode set. */
 void gfx_size(int *width, int *height)
 {
-    *width = current_mode == MODE_TEXT ? 0 : mode_width(current_mode);
-    *height = current_mode == MODE_TEXT ? 0 : mode_height(current_mode);
-}
-
-/* ROM graphics font height: 8x14 at 350 lines, 8x16 at 480, else 8x8. */
-static int font_height(mode)
-    int mode;
-{
-    int height = mode_height(mode);
-    return height == 350 ? 14 : height == 480 ? 16 : 8;
+    *width = view.width;
+    *height = view.height;
 }
 
 static int select_backend()
@@ -186,7 +179,7 @@ int gfx_mode(mode)
         if (!direct && !(hgc_direct && mode == MODE_TEXT))
             gfx_bios_mode(mode);
     } else {
-        if (mode == MODE_TEXT && is_hgc(current_mode)) {
+        if (mode == MODE_TEXT && is_hgc(view.mode)) {
             kernel_hgc_text();
         } else {
             cputc((char)27);
@@ -211,11 +204,14 @@ int gfx_mode(mode)
             kernel_palette(palette_reg);
         }
     }
-    if (mode == MODE_TEXT && current_mode != MODE_TEXT)
+    if (mode == MODE_TEXT && view.mode != MODE_TEXT)
         statline(STATLINE_ON);
     hgc_direct = direct;
     backend = direct ? BACKEND_KERNEL : selected;
-    current_mode = mode;
+    render = backend == BACKEND_KERNEL ? &gfx_direct_render : &gfx_bios_render;
+    view.mode = mode;
+    view.width = mode == MODE_TEXT ? 0 : mode_width(mode);
+    view.height = mode == MODE_TEXT ? 0 : mode_height(mode);
     return 0;
 }
 
@@ -226,7 +222,7 @@ void gfx_palette(palette)
 
     if (backend == BACKEND_BIOS) {
         gfx_bios_palette(palette);
-    } else if (backend == BACKEND_KERNEL && is_cga(current_mode)) {
+    } else if (backend == BACKEND_KERNEL && is_cga(view.mode)) {
         operation = (palette >> 8) & 255;
         if (operation == 1)
             palette_reg = (palette_reg & ~0x20) | ((palette & 1) << 5);
@@ -250,13 +246,13 @@ int gfx_palette_entry(index, color)
 
     if (index < 0 || index > 15 || color < 0 || color > 63)
         return -1;
-    if (current_mode < MODE_EGA_320X200 || current_mode > MODE_VGA_640X480)
+    if (view.mode < MODE_EGA_320X200 || view.mode > MODE_VGA_640X480)
         return -1;
     if (backend == BACKEND_BIOS) {
         gfx_bios_palette_entry(index, color);
         return 0;
     }
-    if (backend != BACKEND_KERNEL || current_mode == MODE_EGA_640X350_MONO)
+    if (backend != BACKEND_KERNEL || view.mode == MODE_EGA_640X350_MONO)
         return -1;
     for (i = 0; i < 8; i++)
         request[i] = 0;
@@ -280,8 +276,8 @@ int gfx_dac_entry(index, red, green, blue)
     if (index < 0 || index > 255 || red < 0 || red > 63 ||
         green < 0 || green > 63 || blue < 0 || blue > 63)
         return -1;
-    if (current_mode < MODE_VGA_640X480_MONO ||
-        current_mode > MODE_VGA_320X200)
+    if (view.mode < MODE_VGA_640X480_MONO ||
+        view.mode > MODE_VGA_320X200)
         return -1;
     if (backend == BACKEND_BIOS)
         gfx_bios_dac(index, red, green, blue);
@@ -292,60 +288,19 @@ int gfx_dac_entry(index, red, green, blue)
     return 0;
 }
 
-/* Coordinates are clipped by the caller. op is independent of colour,
- * including in mode 13h where bit 7 belongs to the palette index. */
-static void kernel_pixel(int x, int y, int color, int op)
-{
-    int shift, mask, bits, offset;
-
-    if (current_mode == MODE_VGA_320X200) {
-        gfx_vga_byte((unsigned)y * 320 + x, color, op);
-        return;
-    }
-    if (is_hgc(current_mode)) {
-        /* Four interleaved 8 KB banks, 90 bytes per line. */
-        shift = 7 - (x & 7);
-        gfx_hgc_byte((y & 3) * 8192 + (y >> 2) * 90 + (x >> 3),
-                     1 << shift, (color & 1) << shift, op);
-        return;
-    }
-    if (!is_cga(current_mode)) {
-        if (current_mode == MODE_VGA_640X480_MONO)
-            color &= 1;
-        gfx_ega_byte((unsigned)y * (mode_width(current_mode) >> 3) +
-                     (x >> 3), 128 >> (x & 7), color, op);
-        return;
-    }
-    if (current_mode == MODE_CGA_320X200) {
-        shift = (3 - (x & 3)) * 2;
-        mask = 3 << shift;
-        bits = (color & 3) << shift;
-        offset = x >> 2;
-    } else {
-        shift = 7 - (x & 7);
-        mask = 1 << shift;
-        bits = (color & 1) << shift;
-        offset = x >> 3;
-    }
-    offset += (y >> 1) * 80 + ((y & 1) ? 8192 : 0);
-    gfx_cga_byte(offset, mask, bits, op);
-}
-
 void gfx_pixel(x, y, color)
     int x, y, color;
 {
-    int shift, mask, bits, offset;
-
     if (backend == BACKEND_BIOS) {
         gfx_bios_pixel(x, y, color);
         return;
     }
-    if (backend != BACKEND_KERNEL || current_mode == MODE_TEXT ||
+    if (backend != BACKEND_KERNEL || view.mode == MODE_TEXT ||
         x < 0 || y < 0)
         return;
-    if (x >= mode_width(current_mode) || y >= mode_height(current_mode))
+    if (x >= view.width || y >= view.height)
         return;
-    kernel_pixel(x, y, color, current_mode != MODE_VGA_320X200 &&
+    render->pixel(&view, x, y, color, view.mode != MODE_VGA_320X200 &&
                  (color & 0x80) ? GFX_XOR : GFX_COPY);
 }
 
@@ -353,13 +308,13 @@ void gfx_pixel(x, y, color)
  * A clear mask bit skips the write even when the source colour is zero. */
 int gfx_tile_draw(int x, int y, const gfx_tile_t *tile, int op)
 {
-    int width, height, row, col, color, dest;
+    int width, height, row, col, color;
 
-    if (!backend || current_mode == MODE_TEXT || !tile ||
+    if (!backend || view.mode == MODE_TEXT || !tile ||
         op < GFX_COPY || op > GFX_XOR)
         return -1;
-    width = mode_width(current_mode);
-    height = mode_height(current_mode);
+    width = view.width;
+    height = view.height;
     if (x <= -8 || y <= -8 || x >= width || y >= height)
         return 0;
     for (row = y < 0 ? -y : 0; row < 8 && y + row < height; ++row) {
@@ -367,89 +322,15 @@ int gfx_tile_draw(int x, int y, const gfx_tile_t *tile, int op)
             if (tile->mask && !(tile->mask[row] & (0x80 >> col)))
                 continue;
             color = tile->pixels[row][col];
-            if (backend == BACKEND_KERNEL) {
-                kernel_pixel(x + col, y + row, color, op);
-            } else {
-                if (op != GFX_COPY) {
-                    dest = gfx_bios_read(x + col, y + row);
-                    color = op == GFX_OR ? dest | color : dest ^ color;
-                }
-                /* Reserve the BIOS XOR flag for legacy gfx_pixel callers. */
-                if (current_mode != MODE_VGA_320X200) color &= 0x7f;
-                gfx_bios_pixel(x + col, y + row, color);
-            }
+            render->pixel(&view, x + col, y + row, color, op);
         }
     }
     return 0;
 }
 
-/* Same cell coordinates as BIOS text, with an opaque black background.
- * The kernel path supports the IBM PC ROM's ASCII font (0..127): 8x8 in
- * CGA, 0Dh, 0Eh and 13h; 8x14 in 10h; 8x16 and 30 rows in 11h/12h.
- */
-void gfx_text(col, row, str, color)
-    int col, row;
-    char *str;
-    int color;
+void gfx_text(int col, int row, char *str, int color)
 {
-    int ch, y, x, bits, columns, rows, height, stride;
-    unsigned offset;
-
-    if (backend == BACKEND_BIOS) {
-        gfx_bios_text(col, row, str, color);
-        return;
-    }
-    if (backend != BACKEND_KERNEL || current_mode == MODE_TEXT)
-        return;
-    height = font_height(current_mode);
-    columns = mode_width(current_mode) >> 3;
-    rows = mode_height(current_mode) / height;
-    stride = columns;
-    if (!color)
-        color = 15;
-    if (current_mode != MODE_VGA_320X200)
-        color &= (current_mode == MODE_VGA_640X480_MONO ||
-                  is_hgc(current_mode)) ? 1 : 15;
-    while (*str) {
-        ch = *str++ & 255;
-        if (ch == '\r') {
-            col = 0;
-            continue;
-        }
-        if (ch == '\n') {
-            row++;
-            continue;
-        }
-        if (col >= columns) {
-            col = 0;
-            row++;
-        }
-        if (row >= rows)
-            break;
-        if (ch >= 128)
-            ch = '?';
-        for (y = 0; y < height; y++) {
-            if (is_cga(current_mode) || is_hgc(current_mode)) {
-                bits = gfx_cga_font(ch, y);
-            } else {
-                bits = gfx_ega_font(ch, y, height);
-            }
-            if (is_hgc(current_mode)) {
-                /* Byte-aligned cell: 90 cells of 8 pixels, opaque background. */
-                offset = ((row * 8 + y) & 3) * 8192 +
-                         ((row * 8 + y) >> 2) * 90 + col;
-                gfx_hgc_byte(offset, 255, color ? bits : 0, 0);
-            } else if (is_cga(current_mode) || current_mode == MODE_VGA_320X200) {
-                for (x = 0; x < 8; x++)
-                    gfx_pixel(col * 8 + x, row * height + y,
-                              (bits & (128 >> x)) ? color : 0);
-            } else {
-                /* Planar cells are byte aligned: foreground then background. */
-                offset = (unsigned)(row * height + y) * stride + col;
-                gfx_ega_byte(offset, bits, color, color & 0x80 ? GFX_XOR : GFX_COPY);
-                gfx_ega_byte(offset, ~bits & 255, 0, GFX_COPY);
-            }
-        }
-        col++;
-    }
+    if (col < 0 || row < 0) return;
+    if (render && (backend == BACKEND_BIOS || view.mode != MODE_TEXT))
+        render->text(&view, col, row, str, color);
 }

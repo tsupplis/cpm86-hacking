@@ -14,6 +14,7 @@ for filename in ('conio.c','getch.c'):
         depth += (text[end]=='{')-(text[end]=='}'); end+=1
     body=text[start:end]
     declaration='\n'.join(re.findall(r'^static (?:char|int) getch_[^;]+;',text,re.M))
+    # Exercise the DOS scanner and the shared CP/M implementation.
     source=r'''
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,7 @@ for filename in ('conio.c','getch.c'):
 ''' + declaration + r'''
 static int pos;
 int bdos(int fn,int arg) { static int keys[]={0x41,0xC8,0xD0,0xFF,0}; return keys[pos++]; }
+int dos_key(void) { int c=bdos(0,0); return c ? c : 0xffff; }
 ''' + body + r'''
 int main(void) {
     if(getch()!=0x41 || getch()!=0xC8 || getch()!=0xD0 || getch()!=0xFF) return 1;

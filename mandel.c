@@ -20,7 +20,7 @@ int main(int argc, char ** argv)
 					break;
 				}
 			}
-			if (i < 9) {
+			if (i < 10) {
 				putchar('0' + i);
 			} else if (i < 16) {
 				putchar('A' + i - 10);

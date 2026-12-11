@@ -8,7 +8,6 @@
 #endif
 #include "debug.h"
 
-/*#define DEBUG*/
 #ifndef __STDC__
 unsigned long debug_dump_hex(fd, data, size, offset, raw) 
     FILE *fd;
@@ -21,7 +20,6 @@ unsigned long debug_dump_hex(FILE *fd, char*data, unsigned int size,
     unsigned long offset, int raw)
 #endif
 {
-#ifdef DEBUG
     char ascii[17];
     unsigned int i, j;
     ascii[16] = '\0';
@@ -66,6 +64,5 @@ unsigned long debug_dump_hex(FILE *fd, char*data, unsigned int size,
             }
         }
     }
-#endif
     return offset;
 }

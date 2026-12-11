@@ -7,9 +7,6 @@
 #include <util.h>
 #include <gfx.h>
 
-#define SCREEN_WIDTH   640
-#define SCREEN_HEIGHT  480
-
 #define ORIGIN_X       320
 #define ORIGIN_Y       248
 #define RADIUS         208
@@ -29,44 +26,6 @@ static int px[POINTS];
 static int py[POINTS];
 
 #ifndef __STDC__
-void draw_line(x0, y0, x1, y1, color)
-    int x0;
-    int y0;
-    int x1;
-    int y1;
-    int color;
-#else
-void draw_line(int x0, int y0, int x1, int y1, int color)
-#endif
-{
-    int dx = x1 - x0;
-    int dy = y1 - y0;
-    int sx = (dx >= 0) ? 1 : -1;
-    int sy = (dy >= 0) ? 1 : -1;
-    int err, e2;
-
-    if (dx < 0) dx = -dx;
-    if (dy < 0) dy = -dy;
-    err = dx - dy;
-
-    while (1) {
-        if (x0 >= 0 && x0 < SCREEN_WIDTH && y0 >= 0 && y0 < SCREEN_HEIGHT)
-            gfx_pixel(x0, y0, color);
-        if (x0 == x1 && y0 == y1)
-            break;
-        e2 = err << 1;
-        if (e2 > -dy) {
-            err -= dy;
-            x0 += sx;
-        }
-        if (e2 < dx) {
-            err += dx;
-            y0 += sy;
-        }
-    }
-}
-
-#ifndef __STDC__
 void draw_circle()
 #else
 void draw_circle(void)
@@ -81,7 +40,7 @@ void draw_circle(void)
         rad = ((double)i * 2.0 * PI) / (double)CIRCLE_STEPS;
         x = ORIGIN_X + (int)(cos(rad) * (double)RADIUS);
         y = ORIGIN_Y + (int)(sin(rad) * (double)RADIUS);
-        draw_line(prev_x, prev_y, x, y, COLOR_CIRCLE);
+        gfx_line(prev_x, prev_y, x, y, COLOR_CIRCLE);
         prev_x = x;
         prev_y = y;
     }
@@ -129,7 +88,7 @@ void rose_demo(void)
             /* Diameters would otherwise be drawn twice. */
             if (span * 2 == POINTS && j < i)
                 continue;
-            draw_line(px[i], py[i], px[j], py[j], span_colors[span]);
+            gfx_line(px[i], py[i], px[j], py[j], span_colors[span]);
         }
     }
 

@@ -284,7 +284,7 @@ int main() {
 
 
 def keyboard(folder):
-    for name, dos in (("conio.c", False), ("getch.c", False), ("getch.c", True)):
+    for name, dos in (("conio.c", False), ("getch.c", True)):
         text = (ROOT / name).read_text()
         declaration = re.search(r"^static char .*getch_buffer.*;", text, re.M).group()
         if dos:
@@ -439,7 +439,7 @@ def dump(folder):
     source(folder, "dump.c", (("main(", "dump_main("), ("malloc(", "test_malloc(")))
     path = folder / "dump.c"
     path.write_text("char *test_malloc();\n" + path.read_text())
-    source(folder, "debug.c", (("/*#define DEBUG*/", "#define DEBUG"),))
+    source(folder, "debug.c")
     (folder / "test.c").write_text(r'''
 #include <stdio.h>
 #include "debug.h"
@@ -493,9 +493,45 @@ int main() {
                                       for _ in range(2))
 
 
+def submit_open(folder):
+    source(folder, "sub.c", (("bdos(", "test_bdos("),))
+    shutil.copyfile(ROOT / "sub.h", folder / "sub.h")
+    (folder / "test.c").write_text(r'''
+#include <stdio.h>
+#include "sub.h"
+static int exists, opens, deletes, creates, locked;
+''' + CHECK + r'''
+int test_bdos(fn, arg) int fn; char *arg; {
+    switch (fn) {
+    case 15: opens++; return exists && !locked ? 0 : 255;
+    case 17: return exists ? 0 : 255;
+    case 19: deletes++; exists=0; return 0;
+    case 22: creates++; exists=1; return 0;
+    case 26: return 0;
+    }
+    return 255;
+}
+int main(void) {
+    exists=locked=1;
+    check(sub_open(SUB_APPEND)==-1 && exists && !deletes && !creates,
+          "failed append preserves existing file");
+    check(sub_open(99)==-1 && opens==1 && !deletes, "invalid mode");
+    locked=0;
+    check(!sub_open(SUB_APPEND) && !creates && !deletes, "append existing");
+    exists=0;
+    check(!sub_open(SUB_APPEND) && creates==1 && !deletes, "append absent");
+    check(!sub_open(SUB_CREATE) && creates==2 && deletes==1, "replace");
+    puts("TEST-PASS");
+    return 0;
+}
+''')
+    build(folder, ["test.c", "sub.c"])
+    execute(folder)
+
+
 def check():
     tests = (clock, environment, terminal_console, keyboard, word_count,
-             directory, dump, colors)
+             directory, dump, colors, submit_open)
     selected = sys.argv[1:]
     for test in tests:
         if selected and test.__name__ not in selected:

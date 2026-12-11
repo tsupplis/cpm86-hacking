@@ -2,11 +2,11 @@
 #include <ctype.h>
 #include <conio.h>
 
+#if defined(__MSDOS__)
 #define GETCH_BUFLEN (64)
 
 static char getch_buffer[GETCH_BUFLEN];
 
-#if defined(__MSDOS__)
 int dos_key() {
 #asm
     push cx
@@ -56,31 +56,6 @@ int getch()
     return c;
 }
 
-#endif
-
-#if defined(__CPM86__)
-
-int getch()
-{
-    int i,c,d;
-    static int s=0;
-    static int o=0;
-
-    if(s>0) {
-        c=(unsigned char)getch_buffer[o];s--;o++;
-        o=o%GETCH_BUFLEN;
-        return c;
-    }
-    while(!(c=bdos(6,255))) 
-        continue;
-    while(s<GETCH_BUFLEN && (d=bdos(6,255))) {
-        if(1) { 
-            getch_buffer[(o+s)%GETCH_BUFLEN]=d;
-            s++;
-        }
-    }
-    return c;
-}
 #endif
 
 #ifndef __STDC__

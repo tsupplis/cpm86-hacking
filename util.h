@@ -59,6 +59,12 @@ unsigned int getcmode();
 unsigned int setcmode();
 int gettime();
 int settime();
+int getdatetime();
+int setdatetime();
+int getfdatetime();
+int setfdatetime();
+long epoch();
+long epoch_now();
 int p_spawn();
 int p_cli();
 int ms_p_cli();
@@ -103,7 +109,7 @@ long epoch_now(void);
 
 int p_spawn(char *cmd);
 int p_cli(char *cmd);
-/* CDOS 4.1 only: opened COM/EXE FCB, full command, synchronous. See API.md. */
+/* CCP/M 3.1 and CDOS 4.1: opened COM/EXE FCB, full command, synchronous. See API.md. */
 int ms_p_cli(char *opened_fcb, char *cmd);
 int p_priority(int priority);
 int conattach(void);

@@ -11,6 +11,10 @@ static int check(int mode)
     if (gfx_mode(mode)) return 1;
     gfx_size(&w, &h);
     color = mode == 19 ? 193 : 1;
+    /* A negative column used to write the previous scanline in planar modes. */
+    gfx_pixel(w - 1, 13, color);
+    gfx_text(-1, 1, " ", 1);
+    if (gfx_bios_read(w - 1, 13) != color) return 6;
     gfx_fill_rect(7, 7, -2, -3, color);
     gfx_rect(5, 5, 2, 2, 0);
     gfx_line(-32767-1, -32767-1, 32767, 32767, color);

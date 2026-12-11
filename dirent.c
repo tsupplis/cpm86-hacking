@@ -15,6 +15,26 @@
 #include "debug.h"
 #endif
 
+/* A FAT entry repeats the complete byte size. A CP/M extent contributes
+ * one allocation block per occupied slot (16 byte slots or 8 word slots). */
+static void count_extent(dirent_t *entry, const unsigned char *record)
+{
+    int i, step;
+    unsigned long size;
+    if (entry->is_fat) {
+        memcpy(&size, record + 28, sizeof(size));
+        entry->blocks = size / entry->block_size;
+        if (size % entry->block_size) entry->blocks++;
+    } else {
+        step = entry->drive_blocks <= 256 ? 1 : 2;
+        for (i = 16; i < 32; i += step) {
+            if (record[i] || (step == 2 && record[i + 1]))
+                entry->blocks++;
+        }
+    }
+    entry->fcbs++;
+}
+
 #ifndef __STDC__
 int dirent_next(fcb, root, last, dirent_options) 
     char * fcb;
@@ -48,34 +68,7 @@ int dirent_next(char * fcb, dirent_t * root, dirent_t ** last, int dirent_option
     cursor=root;
     while(cursor) {
         if(!memcmp(f+1,(cursor->entry)+1,11)) {
-            if(root->is_fat) {
-                unsigned long * s=(unsigned long *)(f+28);
-                cursor->blocks=((unsigned long)(*s)+cursor->block_size-1)/
-                        cursor->block_size;
-#ifdef DEBUG
-                fprintf(stderr,"---------->fat blocks %ld\n",*s);               
-                fprintf(stderr,"---------->fat blocks %ld\n",*s+cursor->block_size-1); 
-                fprintf(stderr,"---------->fat blocks %ld\n",cursor->blocks);               
-                fprintf(stderr,"---------->fat block size %ld\n",cursor->block_size);       
-#endif
-            } else if(root->drive_blocks<=256) {
-                int j;
-                char *blocks;
-                blocks=(char*)(f+16);
-                for(j=0;j<16;j++) {
-                    if(blocks[j])
-                        cursor->blocks++;
-                }
-            } else {
-                int j;
-                int *blocks;
-                blocks=(int*)(f+16);
-                for(j=0;j<8;j++) {
-                    if(blocks[j])
-                        cursor->blocks++;
-                }
-            }
-            cursor->fcbs++;
+            count_extent(cursor, f);
             rc=0;
             return rc;
         }
@@ -94,34 +87,7 @@ int dirent_next(char * fcb, dirent_t * root, dirent_t ** last, int dirent_option
     cursor->include_dirs=root->include_dirs;
     cursor->is_dir=root->is_fat && f[16]==f[17] && (f[16]&0xc0)==0xc0;
     cursor->is_hidden=root->is_fat && f[16]==f[17] && (f[16]&0xa0)==0xa0;
-    if(root->is_fat) {
-        unsigned long * s=(unsigned long *)(f+28);
-        cursor->blocks=((unsigned long)(*s)+cursor->block_size-1)/
-                cursor->block_size;
-#ifdef DEBUG
-        fprintf(stderr,"---------->fat blocks %ld\n",*s);               
-        fprintf(stderr,"---------->fat blocks %ld\n",*s+cursor->block_size-1);   
-        fprintf(stderr,"---------->fat blocks %ld\n",cursor->blocks);               
-        fprintf(stderr,"---------->fat block size %ld\n",cursor->block_size);               
-#endif
-    } else if(root->drive_blocks<=256) {
-        int j;
-        char *blocks;
-        blocks=(char*)(f+16);
-        for(j=0;j<16;j++) {
-            if(blocks[j])
-                cursor->blocks++;
-        }
-    } else {
-        int j;
-        int *blocks;
-        blocks=(int*)(f+16);
-        for(j=0;j<8;j++) {
-            if(blocks[j])
-                cursor->blocks++;
-        }
-    }
-    cursor->fcbs=1;
+    count_extent(cursor, f);
     last[0]->next=cursor;
     last[0]=cursor;
     rc=0;
@@ -176,34 +142,7 @@ int dirent_first(char * fcb, dirent_t ** root)
         getchar();
 #endif
     }
-    if(root[0]->is_fat) {
-        unsigned long * s=(unsigned long *)(f+28);
-        root[0]->blocks=((unsigned long)(*s)+root[0]->block_size-1)/root[0]->block_size;
-#ifdef DEBUG
-        fprintf(stderr,"---------->fat blocks %ld\n",*s);               
-        fprintf(stderr,"---------->fat blocks %ld\n",*s+root[0]->block_size-1);            
-        fprintf(stderr,"---------->fat blocks %ld\n",root[0]->blocks);               
-        fprintf(stderr,"---------->fat block size %ld\n",root[0]->block_size);      
-#endif
-    } else if(root[0]->drive_blocks<=256) 
-    {
-        int j;
-        char *blocks;
-        blocks=(char*)(f+16);
-        for(j=0;j<16;j++) {
-            if(blocks[j])
-                root[0]->blocks++;
-        }
-    } else {
-        int j;
-        int *blocks;
-        blocks=(int*)(f+16);
-        for(j=0;j<8;j++) {
-            if(blocks[j])
-                root[0]->blocks++;
-        }
-    }
-    root[0]->fcbs=1;
+    count_extent(root[0], f);
     rc=0;
     return rc;
 }

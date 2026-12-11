@@ -326,7 +326,7 @@ Graphics modes depend on OS and adapter support; see [graphics.md](graphics.md).
 | `gfx_palette_entry` | `int gfx_palette_entry(int index, int color)` | Changes an EGA palette color. |
 | `gfx_dac_entry` | `int gfx_dac_entry(int index, int red, int green, int blue)` | Changes a VGA palette color. |
 | `gfx_pixel` | `void gfx_pixel(int x, int y, int color)` | Draws a pixel. |
-| `gfx_text` | `void gfx_text(int col, int row, char *str, int color)` | Draws text at a character-grid position. |
+| `gfx_text` | `void gfx_text(int col, int row, char *str, int color)` | Draws text at a character-grid position. A negative starting row or column draws nothing. |
 
 ### Usage notes
 
@@ -478,7 +478,7 @@ Builds `$$$.sub` command stacks, expands submit files, and chains programs.
 
 ### Usage notes
 
-- `sub_open`: `SUB_CREATE` replaces any existing stack; `SUB_APPEND` preserves it, creating one if absent. Returns 0 or -1 on failure.
+- `sub_open`: `SUB_CREATE` replaces any existing stack; `SUB_APPEND` preserves it, creating one if absent. After a failed open, the existence check uses the library’s DMA buffer. Returns 0 or -1 on failure.
 - `sub_append`: uppercases commands and truncates to 125 characters; maximum 128 commands. Returns 0 or -1 on write failure/full stack.
 - `sub_abort`: deletes a newly created stack or restores its original length. Returns 0 or -1 on failure.
 - `sub_restore`: current drive/user, 1..128 existing records; 0 deletes the stack. Preserves rollback state. Returns 0 or -1 on failure/invalid count.

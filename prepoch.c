@@ -1,6 +1,5 @@
 /*
- * epoch -- print the CP/M-86 1.1 system date/time as a Unix epoch.
- * Thin front end over epoch.lib (see epoch.h).
+ * Print the system clock as Unix seconds using epoch_now() from util.lib.
  */
 #include <stdio.h>
 #include "util.h"

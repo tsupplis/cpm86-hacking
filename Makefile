@@ -19,7 +19,7 @@ CPM86TOOLS=rm.cmd more.cmd copycon.cmd dump.cmd mode.cmd ls.cmd \
     atinit.cmd attime.cmd printenv.cmd mem.cmd zpdump.cmd wait.cmd prepoch.cmd
 CPM86DEMOS=ciotest.cmd getch.cmd ball.cmd ballc.cmd mandel.cmd sine.cmd \
     rose.cmd bwrose.cmd ripple.cmd tiles.cmd clip.cmd qdemo.cmd bridge.cmd jobctl.cmd jobexec.cmd
-LIBFILES=util.lib $(wildcard *.h)
+LIBFILES=util.lib $(filter-out gfxpriv.h,$(wildcard *.h))
 DEMODATA=test.txt startup.0 env.dat
 DOSTOOLS=dosver.com dosenv.com pspdump.com dosmem.com \
     dosgetch.com
@@ -41,13 +41,17 @@ cpm86-lib.zip: $(LIBFILES)
 	rm -f cpm86-lib.zip
 	zip cpm86-lib.zip $(LIBFILES)
 
-dos-bin.zip cpm86-bin.zip pce-bin.zip: binaries
-	rm -f pce-bin.zip
-	zip pce-bin.zip $(PCETOOLS) 
-	rm -f cpm86-bin.zip
-	zip cpm86-bin.zip $(CPM86TOOLS) $(CPM86DEMOS)
-	rm -f dos-bin.zip
-	zip dos-bin.zip $(DOSTOOLS) 
+dos-bin.zip: $(DOSTOOLS) Makefile
+	$(RM) $@
+	zip $@ $(DOSTOOLS)
+
+cpm86-bin.zip: $(CPM86TOOLS) $(CPM86DEMOS) Makefile
+	$(RM) $@
+	zip $@ $(CPM86TOOLS) $(CPM86DEMOS)
+
+pce-bin.zip: binaries
+	$(RM) $@
+	zip $@ $(PCETOOLS)
 
 clsansi.cmd: clsansi.h86
 	$(GENCMD) $< 8080
@@ -73,10 +77,10 @@ printenv.cmd: printenv.o util.lib
 dosgetch.com: dosgetch.o
 	$(LD) $(DOS_LDFLAGS) -o $@ $^
 
-dosgetch.o: getch.c
+dosgetch.o: getch.c conio.h
 	$(CC) $(DOS_CFLAGS) -c -o $@ $<
 
-getch.cmd: getch.o
+getch.cmd: getch.o util.lib
 	$(LD) $(CPM86_LDFLAGS) -o $@ $^
 
 ls.cmd: ls.o util.lib
@@ -128,7 +132,7 @@ dump.cmd: dump.o
 mandel.cmd: mandel.o util.lib Makefile
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter-out Makefile,$^) -mfloat=auto -lm
 
-mandel.o: mandel.c gfx.h
+mandel.o: mandel.c
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
 ballc.cmd: ballc.o util.lib
@@ -189,15 +193,24 @@ mode.cmd: mode.o util.lib
 more.cmd: more.o
 	$(LD) $(CPM86_LDFLAGS) -o $@ $<
 
-util.lib: shapes.o gfx.o queue.o qcall.o cmdseg.o spawn.o util.o conio.o dirent.o dpb.o debug.o time.o os.o gfxbios.o sub.o subfile.o
-	rm -f $@
-	$(AR) $@ $^
+# lb.exe receives a DOS command tail. Keep each batch short and put
+# callers before their dependencies for the single-pass Aztec linker.
+UTIL_FIRST = shapes.o gfx.o gfxdraw.o queue.o qcall.o cmdseg.o spawn.o util.o conio.o
+UTIL_LAST = dirent.o dpb.o debug.o time.o os.o gfxbios.o subfile.o sub.o
+
+util.lib: $(UTIL_FIRST) $(UTIL_LAST) Makefile
+	@set -e; work=$$(mktemp -d ./.lib.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
+	cp $(UTIL_FIRST) $(UTIL_LAST) "$$work"; \
+	(cd "$$work" && $(AR) util.lib $(UTIL_FIRST) && $(AR) util.lib -a $(basename $(lastword $(UTIL_FIRST))) $(UTIL_LAST)); \
+	mv "$$work/util.lib" $@
 
 conio.o: conio.c conio.h util.h
 
 shapes.o: shapes.c gfx.h
 
-gfx.o: gfx.c gfx.h util.h conio.h
+gfxdraw.o: gfxdraw.c gfxpriv.h gfx.h
+
+gfx.o: gfx.c gfx.h gfxpriv.h util.h conio.h
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
 gfxbios.o: gfx.asm
@@ -358,8 +371,13 @@ check-asm: check-clock
 check-clock: wait.cmd
 	python3 tools/testclock.py
 
-# Rebuild directory clients whenever the shared entry layout changes.
-ls.o rm.o wc.o dirent.o: dirent.h util.h
+# C headers used by implicit object recipes and by the demo sources above.
+sub.o subfile.o: sub.h
+debug.o dirent.o: debug.h
+copycon.o dirent.o ls.o printenv.o rm.o touch.o wc.o: dirent.h
+ballc.o bwrose.o ciotest.o getch.o mode.o rose.o sine.o: conio.h
+ballc.o bwrose.o copycon.o dirent.o dpb.o ls.o mode.o prepoch.o printenv.o \
+    rm.o rose.o sine.o spawn.o time.o touch.o util.o: util.h
 
 .PHONY: check-ripple
 check-ripple: ripple.cmd
@@ -383,7 +401,16 @@ check-shapes-pce: util.lib
 	python3 tools/testshp.py
 
 .PHONY: check-shapes
-test: check-shapes
+test: check-shapes check-sub-link
 check-shapes:
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 	    cc -I. shapes.c tools/shpunit.c -o "$$tmp/shpunit" && "$$tmp/shpunit"
+
+# Link from the published archive alone, just as a downstream client does.
+.PHONY: check-sub-link
+check-sub-link: util.lib
+	@set -e; work=$$(mktemp -d ./.link.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
+	cp util.lib sub.h "$$work"; \
+	printf '%s\n' '#include "sub.h"' 'int main(void) { return sub_load("TEST.SUB") < 0; }' > "$$work/sublink.c"; \
+	(cd "$$work" && $(LD) $(CPM86_LDFLAGS) -I. -o sublink.cmd sublink.c util.lib); \
+	echo "PASS: standalone submit reader links from util.lib"
