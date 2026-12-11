@@ -1,8 +1,10 @@
 as os.asm
 sqz os.o
-as gfx.asm
-sqz gfx.o
+as -o gfxbios.o gfx.asm
+sqz gfxbios.o
 as qcall.asm
+cc -D__CPM86__ -I. gfx.c
+cc -D__CPM86__ -I. gfxdraw.c
 cc -D__CPM86__ -I. queue.c
 cc -D__CPM86__ -I. util.c
 sqz util.o
@@ -14,7 +16,7 @@ cc -D__CPM86__ -I. dpb.c
 sqz dpb.o
 cc -D__CPM86__ -I. debug.c
 sqz debug.o
-lb util.lib queue.o qcall.o util.o conio.o dirent.o dpb.o debug.o os.o gfx.o
+lb util.lib gfx.o gfxdraw.o queue.o qcall.o util.o conio.o dirent.o dpb.o debug.o os.o gfxbios.o
 cc -D__CPM86__ -I. dump.c
 sqz dump.o
 ln -o dump.cmd dump.o util.lib -lc86
@@ -42,16 +44,16 @@ ln -o printenv.cmd printenv.o util.lib -lc86
 cc -D__CPM86__ -I. ciotest.c
 sqz ciotest.o
 ln -o ciotest.cmd ciotest.o util.lib -lc86
-cc -D__CPM86__ -I. ball.c
-sqz ball.o
-ln -o ball.cmd ball.o util.lib -lc86
+cc -D__CPM86__ -I. ballc.c
+sqz ballc.o
+ln -o ballc.cmd ballc.o util.lib -lc86
 cc -D__CPM86__ -I. getch.c
 sqz getch.o
 ln -o getch.cmd getch.o util.lib -lc86
-rasm86 atinit $ pz sz
-link86 atinit[$sz]
-rasm86 attime $ pz sz
-link86 attime[$sz]
+rasm86 init $ pz sz iatdef.a86
+link86 atinit=init[$sz]
+rasm86 time $ pz sz iatdef.a86
+link86 attime=time[$sz]
 rasm86 mem $ pz sz
 link86 mem[$sz]
 rasm86 ver $ pz sz

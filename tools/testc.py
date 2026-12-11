@@ -287,6 +287,7 @@ def keyboard(folder):
     for name, dos in (("conio.c", False), ("getch.c", True), ("copycon.c", False)):
         text = (ROOT / name).read_text()
         declaration = re.search(r"^static char .*getch_buffer.*;", text, re.M).group()
+        capacity = re.search(r"^#define GETCH_BUFLEN .+$", text, re.M).group()
         if dos:
             body = function(text[text.index("int getch()"):], "getch")
         else:
@@ -297,15 +298,19 @@ def keyboard(folder):
         body = body.replace("malloc(", "test_malloc(")
         (folder / "test.c").write_text(r'''
 #include <stdio.h>
-#define GETCH_BUFLEN 64
-''' + declaration + CHECK + r'''
+''' + capacity + '\n' + declaration + CHECK + r'''
 char *test_malloc() {
     check(0,"keyboard must not allocate from heap");
     return 0;
 }
-static int pos;
+static int pos, burst;
 int next_key(empty) int empty; {
-    int step=pos++%5;
+    int step;
+    if (burst) {
+        if (pos == GETCH_BUFLEN+3) return empty;
+        return 128 + pos++;
+    }
+    step=pos++%5;
     if(step==4) return empty;
     if(step==0) return pos==501 ? 27 : 0x41;
     if(step==1) return 0xc8;
@@ -323,6 +328,11 @@ int main() {
         check(getch()==0xd0,"buffered high byte");
         check(getch()==0xff,"buffered FF byte");
     }
+    burst=1; pos=0;
+    for(i=0;i<GETCH_BUFLEN+3;i++) {
+        check(getch()==128+i,"burst byte order across refill");
+        if(i==0) check(pos==GETCH_BUFLEN+1,"first read fills one buffer");
+    }
     printf("TEST-PASS\n");
     return 0;
 }
@@ -336,8 +346,8 @@ int main() {
             ))
         if name == "copycon.c":
             path = folder / "test.c"
-            path.write_text(path.read_text().replace('printf("TEST-PASS',
-                'check(getch()==27 && getch()==0x41,"escape drains sequence");\n    printf("TEST-PASS'))
+            path.write_text(path.read_text().replace('burst=1; pos=0;',
+                'check(getch()==27 && pos==505,"escape drains sequence");\n    burst=1; pos=0;'))
         # Rename only the source's BDOS calls, not the C runtime's console I/O.
         path = folder / "test.c"
         path.write_text(re.sub(r"\bbdos\(", "test_bdos(", path.read_text()))
@@ -521,6 +531,7 @@ int main(argc,argv) int argc; char **argv; {
 def pager(folder):
     source(folder, "more.c", (("isatty(", "test_isatty("), ("exit(", "pager_exit(")))
     (folder / "test.c").write_text('''
+int kbhit() { return 0; }
 int getch() { return 0; }
 int test_isatty(fd) int fd; { return fd==0; }
 int pager_exit(code) int code; { printf("EXIT %d",code); exit(code); }
@@ -531,11 +542,25 @@ int pager_exit(code) int code; { printf("EXIT %d",code); exit(code); }
     (folder / "A.TXT").write_bytes(b"content\x1a")
     result = checked(["emu2", "test.cmd", "A.TXT"], folder)
     assert b"content" in result.stdout
-    (folder / "test.c").write_text("int getch(){return 0;} int test_isatty(){return 0;} int pager_exit(code) int code; {exit(code);}")
+    (folder / "test.c").write_text("int kbhit(){return 0;} int getch(){return 0;} int test_isatty(){return 0;} int pager_exit(code) int code; {exit(code);}")
     build(folder, ["more.c", "test.c"])
     result = subprocess.run(["emu2", "test.cmd"], cwd=folder, input=b"pipe\x1a",
                             capture_output=True, timeout=30, check=True)
     assert b"pipe" in result.stdout
+
+
+    # Space resumes the first page with Ctrl-C already in the console queue.
+    (folder / "test.c").write_text("""
+static int reads;
+int kbhit() { return reads==1; }
+int getch() { return ++reads==1 ? ' ' : 3; }
+int test_isatty() { return 1; }
+int pager_exit(code) int code; { exit(code); }
+""")
+    (folder / "A.TXT").write_bytes(b"line\r\n" * 23 + b"xAFTER-INTERRUPT\r\n\x1a")
+    build(folder, ["more.c", "test.c"])
+    result = checked(["emu2", "test.cmd", "A.TXT"], folder)
+    assert b"[more]" in result.stdout and b"AFTER-INTERRUPT" not in result.stdout
 
 
 def colors(folder):

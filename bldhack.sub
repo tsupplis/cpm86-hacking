@@ -1,13 +1,15 @@
 as os.asm
-as gfx.asm
+as -o gfxbios.o gfx.asm
 as qcall.asm
+cc -D__CPM86__ -Ip: -Ic: gfx.c
+cc -D__CPM86__ -Ip: -Ic: gfxdraw.c
 cc -D__CPM86__ -Ip: -Ic: queue.c
 cc -D__CPM86__ -Ip: -Ic: util.c
 cc -D__CPM86__ -Ip: -Ic: dirent.c
 cc -D__CPM86__ -Ip: -Ic: conio.c
 cc -D__CPM86__ -Ip: -Ic: dpb.c
 cc -D__CPM86__ -Ip: -Ic: debug.c
-lb util.lib queue.o qcall.o util.o conio.o dirent.o dpb.o debug.o os.o gfx.o
+lb util.lib gfx.o gfxdraw.o queue.o qcall.o util.o conio.o dirent.o dpb.o debug.o os.o gfxbios.o
 cc -D__CPM86__ -Ip: -Ic: dump.c
 sqz dump.o
 ln -o dump.cmd dump.o util.lib p:c.lib
@@ -35,16 +37,18 @@ ln -o printenv.cmd printenv.o util.lib p:c.lib
 cc -D__CPM86__ -Ip: -Ic: ciotest.c
 sqz ciotest.o
 ln -o ciotest.cmd ciotest.o util.lib p:c.lib
-cc -D__CPM86__ -Ip: -Ic: ball.c
-sqz ball.o
-ln -o ball.cmd ball.o util.lib p:c.lib
+cc -D__CPM86__ -Ip: -Ic: ballc.c
+sqz ballc.o
+ln -o ballc.cmd ballc.o util.lib p:c.lib
 cc -D__CPM86__ -Ip: -Ic: getch.c
 sqz getch.o
 ln -o getch.cmd getch.o util.lib p:c.lib
-rasm86 atinit $$ pz sz
-link86 atinit[$$sz]
-rasm86 attime $$ pz sz
-link86 attime[$$sz]
+asm86 ball
+gencmd ball 8080
+rasm86 init $$ pz sz iatdef.a86
+link86 atinit=init[$$sz]
+rasm86 time $$ pz sz iatdef.a86
+link86 attime=time[$$sz]
 rasm86 mem $$ pz sz
 link86 mem[$$sz]
 rasm86 ver $$ pz sz

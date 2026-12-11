@@ -122,14 +122,12 @@ int main(int argc, char **argv)
                     }
                 }
             } else {
-                int d;
-                int ctrlc=0;
-                while(bdos(11,0)) {
-                    d=bdos(1,0);
-                    if(d==3) ctrlc=1;
-                }
-                if(ctrlc) {
-                    break;
+                /* getch may already have buffered a key after Space. */
+                while (kbhit()) {
+                    if (getch() == 3) {
+                        process = 0;
+                        break;
+                    }
                 }
             }
         } 
