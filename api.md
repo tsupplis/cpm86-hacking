@@ -523,7 +523,7 @@ Returns the next offset.
 
 ## 9. CMD Segment Views (`cmdseg.h`)
 
-The public handle is `cmdseg_t`. The original typedef `cmdseg` remains available.
+The public handle is `cmdseg_t`.
 
 `cmdseg.c` provides bounded access to loader-owned EXTRA and AUX groups in
 CP/M-86 CMD programs. It is linked into `util.lib`; include the standalone `cmdseg.h` for its

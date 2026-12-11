@@ -21,12 +21,10 @@
 #define CMDSEG_LARGE    (-7)
 
 /* Caller-owned handle. Fields are private; use the functions below. */
-typedef struct cmdseg {
+typedef struct cmdseg_t {
     unsigned int _segment, _mode;
     unsigned long _start, _size, _pos;
 } cmdseg_t;
-
-typedef cmdseg_t cmdseg;  /* Original public spelling. */
 
 #ifndef __STDC__
 int cmdseg_open();
