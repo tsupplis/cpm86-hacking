@@ -124,10 +124,10 @@ rm.cmd: rm.o util.lib
 	$(LD) $(CPM86_LDFLAGS) -o $@ $^
 
 copycon.cmd: copycon.o
-	$(LD) $(CPM86_LDFLAGS) -o $@ $<
+	$(LD) $(CPM86_LDFLAGS) -o $@ $^
 
-dump.cmd: dump.o
-	$(LD) $(CPM86_LDFLAGS) -o $@ $<
+dump.cmd: dump.o util.lib
+	$(LD) $(CPM86_LDFLAGS) -o $@ $^
 
 mandel.cmd: mandel.o util.lib Makefile
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter-out Makefile,$^) -mfloat=auto -lm
@@ -190,8 +190,8 @@ wait.h86: wait.a86
 mode.cmd: mode.o util.lib
 	$(LD) $(CPM86_LDFLAGS) -o $@ $^
 
-more.cmd: more.o
-	$(LD) $(CPM86_LDFLAGS) -o $@ $<
+more.cmd: more.o util.lib
+	$(LD) $(CPM86_LDFLAGS) -o $@ $^
 
 # lb.exe receives a DOS command tail. Keep each batch short and put
 # callers before their dependencies for the single-pass Aztec linker.
@@ -251,21 +251,21 @@ rm.c: dirent.h
 
 ver.obj: ver.a86 tinylib.a86
 
-attime.obj: time.a86 baselib.a86 tinylib.a86 clock.a86
+attime.obj: time.a86 baselib.a86 tinylib.a86 clock.a86 atdef.a86
 	$(RASM86) $< $$ pz sz iatdef.a86
 	mv time.obj attime.obj
 
-rtctime.obj: time.a86 baselib.a86 tinylib.a86 clock.a86
+rtctime.obj: time.a86 baselib.a86 tinylib.a86 clock.a86 rtcdef.a86 | attime.obj
 	$(RASM86) $< $$ pz sz irtcdef.a86
 	mv time.obj rtctime.obj
 
 mem.obj: mem.a86 tinylib.a86
 
-atinit.obj: init.a86 baselib.a86 tinylib.a86 clock.a86
+atinit.obj: init.a86 baselib.a86 tinylib.a86 clock.a86 atdef.a86
 	$(RASM86) $< $$ pz sz iatdef.a86
 	mv init.obj atinit.obj
 
-rtcinit.obj: init.a86 baselib.a86 tinylib.a86 clock.a86
+rtcinit.obj: init.a86 baselib.a86 tinylib.a86 clock.a86 rtcdef.a86 | atinit.obj
 	$(RASM86) $< $$ pz sz irtcdef.a86
 	mv init.obj rtcinit.obj
 
@@ -375,7 +375,7 @@ check-clock: wait.cmd
 sub.o subfile.o: sub.h
 debug.o dirent.o: debug.h
 copycon.o dirent.o ls.o printenv.o rm.o touch.o wc.o: dirent.h
-ballc.o bwrose.o ciotest.o getch.o mode.o rose.o sine.o: conio.h
+dump.o ls.o more.o ballc.o bwrose.o ciotest.o getch.o mode.o rose.o sine.o: conio.h
 ballc.o bwrose.o copycon.o dirent.o dpb.o ls.o mode.o prepoch.o printenv.o \
     rm.o rose.o sine.o spawn.o time.o touch.o util.o: util.h
 

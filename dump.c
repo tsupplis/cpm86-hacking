@@ -3,6 +3,7 @@
 */
 
 #include <stdio.h>
+#include <conio.h>
 #include <sgtty.h>
 
 #ifdef __STDC__
@@ -70,21 +71,6 @@ unsigned long dump_hex(FILE *fd, char*data, unsigned int size,
     return offset;
 }
 
-int getch() {
-    int i, c, d;
-    static int s = 0;
-
-    if (s > 0) {
-        c = s;
-        s = 0;
-        return c;
-    }
-    while (!(c = bdos(6, 255)))
-        ;
-    while (d = bdos(6, 255))
-        ;
-    return c;
-}
 
 #define BUFLEN (16*1024)
 
@@ -231,9 +217,12 @@ int main(int argc, char **argv)
             }
         }
     }
+    c = ferror(infp);
+    if (c)
+        fprintf(stderr, "ERR: Input read failed\n");
     if (infile) {
         fclose(infp);
     }
     free(buffer);
-    exit(0);
+    return c ? 1 : 0;
 }

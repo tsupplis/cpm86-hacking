@@ -3,23 +3,8 @@
 */
 
 #include <stdio.h>
+#include <conio.h>
 
-int getch() 
-{
-    int i, c, d;
-    static int s = 0;
-
-    if (s > 0) {
-        c = s;
-        s = 0;
-        return c;
-    }
-    while (!(c = bdos(6, 255)))
-        ;
-    while (d = bdos(6, 255))
-        ;
-    return c;
-}
 
 #ifndef __STDC__
 int main(argc, argv) 
@@ -67,7 +52,7 @@ int main(int argc, char **argv)
         infp=stdin;
     }
 
-    if(!infp && isatty(0)) {
+    if(!infile && isatty(fileno(stdin))) {
         fprintf(stderr, "ERR: No file specified and tty not redirected\n");
         exit(-1);
     }
@@ -149,8 +134,11 @@ int main(int argc, char **argv)
             }
         } 
     }
+    c = ferror(infp);
+    if (c)
+        fprintf(stderr, "ERR: Input read failed\n");
     if (infile) {
         fclose(infp);
     }
-    exit(0);
+    return c ? 1 : 0;
 }

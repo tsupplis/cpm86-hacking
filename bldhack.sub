@@ -13,7 +13,7 @@ sqz dump.o
 ln -o dump.cmd dump.o util.lib p:c.lib
 cc -D__CPM86__ -Ip: -Ic: more.c
 sqz more.o
-ln -o mode.cmd more.o util.lib p:c.lib
+ln -o more.cmd more.o util.lib p:c.lib
 cc -D__CPM86__ -Ip: -Ic: mode.c
 sqz mode.o
 ln -o mode.cmd mode.o util.lib p:c.lib

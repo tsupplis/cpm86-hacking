@@ -3,28 +3,13 @@
 */
 
 #include <stdio.h>
+#include <conio.h>
 #ifdef __STDC__
 #include <stdlib.h>
 #endif
 #include <dirent.h>
 #include <util.h>
 
-int getch() 
-{
-    int i, c, d;
-    static int s = 0;
-
-    if (s > 0) {
-        c = s;
-        s = 0;
-        return c;
-    }
-    while (!(c = bdos(6, 255)))
-        ;
-    while (d = bdos(6, 255))
-        ;
-    return c;
-}
 
 #ifndef __STDC__
 dirent_print_name(f, d, pack)

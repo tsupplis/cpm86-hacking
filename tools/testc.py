@@ -284,7 +284,7 @@ int main() {
 
 
 def keyboard(folder):
-    for name, dos in (("conio.c", False), ("getch.c", True)):
+    for name, dos in (("conio.c", False), ("getch.c", True), ("copycon.c", False)):
         text = (ROOT / name).read_text()
         declaration = re.search(r"^static char .*getch_buffer.*;", text, re.M).group()
         if dos:
@@ -307,7 +307,7 @@ static int pos;
 int next_key(empty) int empty; {
     int step=pos++%5;
     if(step==4) return empty;
-    if(step==0) return 0x41;
+    if(step==0) return pos==501 ? 27 : 0x41;
     if(step==1) return 0xc8;
     if(step==2) return 0xd0;
     return 0xff;
@@ -334,6 +334,10 @@ int main() {
                 'check(getch()==0x41,"direct byte");\n'
                 '        check(kbhit()!=0 && pos==(i+1)*5,"kbhit sees buffered bytes");',
             ))
+        if name == "copycon.c":
+            path = folder / "test.c"
+            path.write_text(path.read_text().replace('printf("TEST-PASS',
+                'check(getch()==27 && getch()==0x41,"escape drains sequence");\n    printf("TEST-PASS'))
         # Rename only the source's BDOS calls, not the C runtime's console I/O.
         path = folder / "test.c"
         path.write_text(re.sub(r"\bbdos\(", "test_bdos(", path.read_text()))
@@ -343,7 +347,7 @@ int main() {
 
 def word_count(folder):
     source(folder, "wc.c", (("main(", "wc_main("), ("malloc(", "test_malloc("),
-                            ("fclose(", "test_fclose(")))
+                            ("ferror(", "test_ferror("), ("fclose(", "test_fclose(")))
     path = folder / "wc.c"
     path.write_text("char *test_malloc();\n" + path.read_text())
     cases = (
@@ -365,7 +369,8 @@ def word_count(folder):
 #include <stdio.h>
 #include "dirent.h"
 char *malloc();
-static int fail_alloc, closes;
+static int fail_alloc, closes, read_error;
+int test_ferror() { return read_error; }
 char *test_malloc(size) int size; { return fail_alloc ? 0 : malloc(size); }
 int test_fclose(fp) FILE *fp; { closes++; return fclose(fp); }
 int dirent_load() { return 255; }
@@ -374,6 +379,8 @@ int dirent_free() { return 0; }
 int main() {
     unsigned long w,l,c;
 ''' + "".join(assertions) + r'''
+    read_error=1;
+    check(parse_file("LF.TXT",&w,&l,&c)!=0,"read error reported");
     closes=0; fail_alloc=1;
     check(parse_file("LF.TXT",&w,&l,&c)!=0,"allocation failure reported");
     check(closes==1,"input closed on allocation failure");
@@ -393,7 +400,7 @@ def directory(folder):
 #include <stdio.h>
 #include "dirent.h"
 static dirent_t entries[3];
-static int loads, frees, parses, all;
+static int loads, frees, parses, all, fail;
 ''' + CHECK + r'''
 int dirent_load(path,root) char *path; dirent_t **root; {
     int i,j;
@@ -411,10 +418,10 @@ int dirent_load(path,root) char *path; dirent_t **root; {
 }
 int dirent_free() { frees++; return 0; }
 int test_parse_file(path,w,l,c) char *path; unsigned long *w,*l,*c; {
-    parses++; *w=*l=*c=1; return 0;
+    parses++; *w=*l=*c=1; return fail && parses==2;
 }
 void test_exit(code) int code; {
-    check(code==0,"WC main status");
+    check(code==fail,"WC main status");
     check(loads==1,"one directory load per pattern");
     check(frees==1,"one directory free per pattern");
     check(parses==(all?3:1),"hidden/system filtering");
@@ -423,7 +430,7 @@ void test_exit(code) int code; {
 }
 int main(argc,argv) int argc; char **argv; {
     char *args[4];
-    all=argc>1;
+    all=argc>1; fail=argc>2;
     args[0]="wc"; args[1]=all?"-a":"*.*"; args[2]="*.*"; args[3]=0;
     wc_main(all?3:2,args);
     check(0,"WC main must exit");
@@ -433,10 +440,12 @@ int main(argc,argv) int argc; char **argv; {
     build(folder, ["test.c", "wc.c"])
     execute(folder)
     execute(folder, ("all",))
+    output = execute(folder, ("all", "fail"))
+    assert output.splitlines()[-1].split() == ["TOTAL", "2", "2", "2"]
 
 
 def dump(folder):
-    source(folder, "dump.c", (("main(", "dump_main("), ("malloc(", "test_malloc(")))
+    source(folder, "dump.c", (("main(", "dump_main("), ("malloc(", "test_malloc("), ("ferror(", "test_ferror("), ("free(buffer)", "((void)0)")))
     path = folder / "dump.c"
     path.write_text("char *test_malloc();\n" + path.read_text())
     source(folder, "debug.c")
@@ -444,7 +453,11 @@ def dump(folder):
 #include <stdio.h>
 #include "debug.h"
 unsigned long dump_hex();
-char *test_malloc() { return 0; }
+int getch() { return 0; }
+static char storage[16384];
+static int fail_alloc=1;
+int test_ferror() { return 1; }
+char *test_malloc() { return fail_alloc ? 0 : storage; }
 ''' + CHECK + r'''
 int main() {
     char value='A';
@@ -453,6 +466,8 @@ int main() {
     check(debug_dump_hex(stdout,&value,1,0x12345L,0)==0x12346L,"debug offset");
     args[0]="dump"; args[1]="INPUT.BIN"; args[2]=0;
     check(dump_main(2,args)!=0,"dump allocation failure reported");
+    fail_alloc=0;
+    check(dump_main(2,args)!=0,"dump read failure reported");
     printf("TEST-PASS\n");
     return 0;
 }
@@ -462,11 +477,72 @@ int main() {
     assert execute(folder).count("012345: ") == 2, "long hex offsets"
 
 
+def deletion(folder):
+    source(folder, "rm.c", (("main(", "rm_main("), ("unlink(", "test_unlink("),
+                            ("exit(", "test_exit(")))
+    (folder / "test.c").write_text(r'''
+#include <stdio.h>
+#include "dirent.h"
+static dirent_t entries[2];
+static int calls, fail, freed;
+''' + CHECK + r'''
+int dirent_load(path,root) char *path; dirent_t **root; {
+    memcpy(entries[0].entry+1,"ONE     TMP",11);
+    memcpy(entries[1].entry+1,"TWO     TMP",11);
+    entries[0].next=entries+1;
+    *root=entries;
+    return 0;
+}
+int dirent_free() { freed++; return 0; }
+int dirent_fcb() { return 0; }
+int test_unlink(path) char *path; {
+    check(!strcmp(path,calls?"0/A:TWO.TMP":"0/A:ONE.TMP"),"deletion order");
+    calls++;
+    return fail && calls==1;
+}
+int test_exit(code) int code; {
+    check(calls==2 && freed==1,"finish wildcard and free directory");
+    check(code==fail,"aggregate deletion status");
+    printf("TEST-PASS\n"); exit(0);
+}
+int main(argc,argv) int argc; char **argv; {
+    char *args[2];
+    fail=argc>1;
+    args[0]="rm"; args[1]="*.TMP";
+    rm_main(2,args);
+    return 1;
+}
+''')
+    build(folder, ["test.c", "rm.c"])
+    execute(folder)
+    execute(folder, ("fail",))
+
+
+def pager(folder):
+    source(folder, "more.c", (("isatty(", "test_isatty("), ("exit(", "pager_exit(")))
+    (folder / "test.c").write_text('''
+int getch() { return 0; }
+int test_isatty(fd) int fd; { return fd==0; }
+int pager_exit(code) int code; { printf("EXIT %d",code); exit(code); }
+''')
+    build(folder, ["more.c", "test.c"])
+    result = command(["emu2", "test.cmd"], folder)
+    assert b"tty not redirected" in result.stdout and b"EXIT -1" in result.stdout, result
+    (folder / "A.TXT").write_bytes(b"content\x1a")
+    result = checked(["emu2", "test.cmd", "A.TXT"], folder)
+    assert b"content" in result.stdout
+    (folder / "test.c").write_text("int getch(){return 0;} int test_isatty(){return 0;} int pager_exit(code) int code; {exit(code);}")
+    build(folder, ["more.c", "test.c"])
+    result = subprocess.run(["emu2", "test.cmd"], cwd=folder, input=b"pipe\x1a",
+                            capture_output=True, timeout=30, check=True)
+    assert b"pipe" in result.stdout
+
+
 def colors(folder):
     source(folder, "mode.c", (("main(", "mode_main("),))
     (folder / "test.c").write_text(r'''
 #include <stdio.h>
-int setstatus() { return 0; }
+int setstatus() { return 99; }
 int scrmode() { return 0; }
 int clrscr() { return 0; }
 int cursor() { return 0; }
@@ -477,6 +553,7 @@ int istrcmp() { return 0; }
 int main() {
     char arg[2], saved;
     int i;
+    check(status("ready")==0,"status callback permits following action");
     arg[1]=0;
     for(i=0;i<6;i++) {
         saved=arg[0]='A'+i;
@@ -531,7 +608,7 @@ int main(void) {
 
 def check():
     tests = (clock, environment, terminal_console, keyboard, word_count,
-             directory, dump, colors, submit_open)
+             directory, deletion, pager, dump, colors, submit_open)
     selected = sys.argv[1:]
     for test in tests:
         if selected and test.__name__ not in selected:

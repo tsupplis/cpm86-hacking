@@ -50,7 +50,7 @@ int parse_file(char * filename, unsigned long *w, unsigned long *l,
     while(!eof && (count = fread(buffer,1,BUFLEN,infp)) != 0) {
         int i;
         for(i=0;i<count;i++) {
-            ic=buffer[i];
+            ic=(unsigned char)buffer[i];
             if(ic==26) {
                 eof=1;
                 break;
@@ -70,9 +70,10 @@ int parse_file(char * filename, unsigned long *w, unsigned long *l,
             c[0]++;
         }
     }
+    count=ferror(infp);
     fclose(infp);
     free(buffer);
-    return 0;
+    return count ? -1 : 0;
 }
 
 #ifndef __STDC__
@@ -84,6 +85,7 @@ int main(int argc, char **argv)
 #endif
 {
     int i;
+    int failed=0;
     int all=0;
     unsigned long tw = 0;
     unsigned long tl = 0; 
@@ -183,6 +185,7 @@ int main(int argc, char **argv)
                 }
             }
             if(parse_file(path,&w,&l,&c)) {
+                failed=1;
                 fprintf(stderr,"ERR: File error on '%s'\n",path);
             } else {
                 tw+=w;
@@ -201,5 +204,5 @@ int main(int argc, char **argv)
     if(!ctrlc) {
         fprintf(stdout, "%-20s %-6lu %-6lu %-6lu\n","TOTAL",tw,tl,tc);
     }
-    exit(0);
+    exit(failed);
 }

@@ -18,14 +18,15 @@ char * malloc();
 #define GETCH_BUFLEN (12)
 static char getch_buffer[GETCH_BUFLEN];
 
-int getch()
+/* Escape consumes the rest of its queued console sequence. */
+static int getch()
 {
     int i,c,d;
     static int s=0;
     static int o=0;
 
     if(s>0) {
-        c=getch_buffer[o];s--;o++;
+        c=(unsigned char)getch_buffer[o];s--;o++;
         o=o%GETCH_BUFLEN;
         return c;
     }

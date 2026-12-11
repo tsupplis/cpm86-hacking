@@ -9,21 +9,15 @@
 #include <util.h>
 #include <dirent.h>
 
-int getch() 
+/* A burst of console input must authorize at most one deletion. */
+static int read_confirmation()
 {
-    int i, c, d;
-    static int s = 0;
-
-    if (s > 0) {
-        c = s;
-        s = 0;
-        return c;
-    }
-    while (!(c = bdos(6, 255)))
+    int key;
+    while (!(key = bdos(6, 255)))
         ;
-    while (d = bdos(6, 255))
+    while (bdos(6, 255))
         ;
-    return c;
+    return key;
 }
 
 
@@ -41,6 +35,7 @@ int main(int argc, char **argv)
     dirent_t * cursor;
     int rc; 
     char * pat=0;
+    int failed=0;
     int ask=0;
     int all=0;
     int force=0;
@@ -155,7 +150,7 @@ int main(int argc, char **argv)
                 
                 fprintf(conout,"(Y/N)");
                 while(1) {
-                    c=getch();
+                    c=read_confirmation();
                     if(c=='y'||c=='Y') {
                         fprintf(stdout,"\x08\x08\x08\x08\x08     ");
                         fprintf(stdout,"\x08\x08\x08\x08\x08");
@@ -171,7 +166,7 @@ int main(int argc, char **argv)
                         fprintf(stdout,"\x08\x08\x08\x08\x08     ");
                         fprintf(stdout,"\x08\x08\x08\x08\x08^C");
                         dirent_free(root);
-                        exit(0);
+                        exit(failed);
                         break;
                     }
                 }
@@ -194,14 +189,15 @@ int main(int argc, char **argv)
                     setusr(ou);;
                 }
                 if(unlink(path)) {
-                    fprintf(conout,"Failed\n",path);
+                    failed=1;
+                    fprintf(conout,"Failed\n");
                 } else {
-                    fprintf(conout,"OK\n",path);
+                    fprintf(conout,"OK\n");
                 }
             }
         }
         cursor=cursor->next;
     }
     dirent_free(root);
-    exit(0);
+    exit(failed);
 }

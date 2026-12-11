@@ -29,6 +29,7 @@ int status(char* arg)
 #endif
 {
     setstatus(arg);
+    return 0;
 }
 
 #ifndef __STDC__

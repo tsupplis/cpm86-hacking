@@ -20,7 +20,7 @@ sqz dump.o
 ln -o dump.cmd dump.o util.lib -lc86
 cc -D__CPM86__ -I. more.c
 sqz more.o
-ln -o mode.cmd more.o util.lib -lc86
+ln -o more.cmd more.o util.lib -lc86
 cc -D__CPM86__ -I. mode.c
 sqz mode.o
 ln -o mode.cmd mode.o util.lib -lc86
