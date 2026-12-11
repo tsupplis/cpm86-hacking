@@ -29,7 +29,7 @@ int cs_copy(unsigned s, unsigned o, void *b, unsigned n, int w) {
     return 0;
 }
 int main(void) {
-    cmdseg h, a, b;
+    cmdseg_t h, a, b;
     unsigned char buf[8];
     unsigned i;
     for (i=0;i<65536;i++) memory[i]=(unsigned char)i;
@@ -107,7 +107,7 @@ static char large[32768];
 static void check(int ok, int line) { if (!ok) { printf("FAIL cmdseg line %d\n",line); exit(1); } }
 #define need(x) check((x), __LINE__)
 int main(void) {
-    cmdseg h,a,b;
+    cmdseg_t h,a,b;
     unsigned i;
 #ifdef FIXTURE
     fixture_length(CMD_EXTRA, 65535U);

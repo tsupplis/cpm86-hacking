@@ -38,6 +38,8 @@ A cleaned-up distribution and kernel is available at https://github.com/tsupplis
 | `wait` | Wait for n seconds (1-9) | BIOS timer on BDOS `22h`; BDOS delay on later CP/M-family systems, including Concurrent. |
 | `jobctl`, `jobexec` | Single-worker command queue | On CCP/M-86 3.1 or Concurrent DOS 4.1, run `JOBCTL START` on a spare virtual console. From another, use `JOBCTL SUBMIT command [args]`. Four commands can wait while one runs. After the last submission, use `JOBCTL STOP` to finish queued work and release the worker console. |
 | `bridge` | Two trains share a single-track bridge | On CCP/M-86 3.1 or Concurrent DOS 4.1, run `BRIDGE EAST` and `BRIDGE WEST` on separate virtual consoles. Space enters or leaves the bridge. A red signal clears automatically when the other train leaves. Run `BRIDGE CLOSE` after both exit. |
+| `clip` | VGA clipping demo | Space toggles lines, circles and rectangles between fully visible and clipped positions at the four screen edges. Q quits. |
+| `tiles` | VGA 8×8 tile demo | In mode 13h, move the train with A/D, toggle its XOR selection frame with X, and quit with Q. |
 | `qdemo` | Native message queue demo | Build with `make qdemo.cmd` (Aztec C 4.3 toolchain). Run `QDEMO` under CCP/M-86 3.1 or Concurrent DOS 4.1 (BDOS `1431h` or `1441h`). |
 | `ver` | Display BDOS and operating-system version | Identifies the CP/M-86 family; `dosver.com` is the DOS-family PC-MODE counterpart, including DR DOS and Concurrent DOS probes. |
 | `mem` | Display available and system memory | DOS PC-MODE counterparts: `dosmem.com` uses the DOS 2+ resize-allocation probe when available, with a PSP fallback for DOS 1. Both show the BIOS conventional-memory total. |
@@ -50,6 +52,10 @@ A cleaned-up distribution and kernel is available at https://github.com/tsupplis
 | `bwrose` | Hercules mystic rose demo | (720x348): all 45 chords between 10 points on a circle. |
 | `getch` | Keyboard scanner | `dosgetch.com` is the DOS counterpart. |
 | `zpdump` | Dump the zero page | `pspdump.com` is the DOS counterpart and supports `-c` to call DOS `int 21h` function `26h` before dumping the new PSP. |
+
+The Make starters build and mount the tools disk on B: and the demos disk on C:.
+A: boots directly from `ref/`. The DOS, DOS Plus, and Concurrent DOS 3.2 and
+6.2 starters also mount the DOS-format disk on D:.
 
 `make disks.zip` builds two 320 KB CP/M-86 floppies. Use `cpm86-bin.img`
 for the command-line tools, `UTIL.LIB` and its C headers. Use `cpm86-demo.img`
@@ -316,5 +322,5 @@ Run `make check-seg-pce` to test the descriptors written by the actual CP/M-86
 loader. Set `PCE` to select the emulator executable. Run `make dist`
 to build the archives and the 320 KiB CP/M and DOS data disks. Disk creation
 uses Python 3, cpmtools and mtools. Interactive PCE sessions are available
-with `make cpmtest`, `make ccpmtest`, `make cdos41test`, `make dosplus`
-and `make dostest`. Their boot disks and firmware are in `ref/` and `rom/`.
+with `make cpmtest`, `make ccpmtest`, `make cdos32test`, `make cdos41test`,
+`make cdos62test`, `make dosplus` and `make dostest`. Their boot disks and firmware are in `ref/` and `rom/`.

@@ -18,7 +18,7 @@ CPM86TOOLS=rm.cmd more.cmd copycon.cmd dump.cmd mode.cmd ls.cmd \
     cls.cmd pause.cmd reboot.cmd ver.cmd touch.cmd wc.cmd \
     atinit.cmd attime.cmd printenv.cmd mem.cmd zpdump.cmd wait.cmd prepoch.cmd
 CPM86DEMOS=ciotest.cmd getch.cmd ball.cmd ballc.cmd mandel.cmd sine.cmd \
-    rose.cmd bwrose.cmd ripple.cmd qdemo.cmd bridge.cmd jobctl.cmd jobexec.cmd
+    rose.cmd bwrose.cmd ripple.cmd tiles.cmd clip.cmd qdemo.cmd bridge.cmd jobctl.cmd jobexec.cmd
 LIBFILES=util.lib $(wildcard *.h)
 DEMODATA=test.txt startup.0 env.dat
 DOSTOOLS=dosver.com dosenv.com pspdump.com dosmem.com \
@@ -48,12 +48,6 @@ dos-bin.zip cpm86-bin.zip pce-bin.zip: binaries
 	zip cpm86-bin.zip $(CPM86TOOLS) $(CPM86DEMOS)
 	rm -f dos-bin.zip
 	zip dos-bin.zip $(DOSTOOLS) 
-
-dos-bin.img: dostest.img
-	cp $< $@
-
-cpm86-bin.img: cpmtest.img
-	cp $< $@
 
 clsansi.cmd: clsansi.h86
 	$(GENCMD) $< 8080
@@ -131,8 +125,8 @@ copycon.cmd: copycon.o
 dump.cmd: dump.o
 	$(LD) $(CPM86_LDFLAGS) -o $@ $<
 
-mandel.cmd: mandel.o util.lib
-	$(LD) $(CPM86_LDFLAGS) -o $@ $^ -mfloat=auto -lm
+mandel.cmd: mandel.o util.lib Makefile
+	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter-out Makefile,$^) -mfloat=auto -lm
 
 mandel.o: mandel.c gfx.h
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
@@ -143,26 +137,36 @@ ballc.cmd: ballc.o util.lib
 ballc.o: ballc.c gfx.h
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
-sine.cmd: sine.o util.lib
-	$(LD) $(CPM86_LDFLAGS) -o $@ $^ -mfloat=auto -lm
+sine.cmd: sine.o util.lib Makefile
+	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter-out Makefile,$^) -mfloat=auto -lm
 
 sine.o: sine.c gfx.h
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
-rose.cmd: rose.o util.lib
-	$(LD) $(CPM86_LDFLAGS) -o $@ $^ -mfloat=auto -lm
+rose.cmd: rose.o util.lib Makefile
+	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter-out Makefile,$^) -mfloat=auto -lm
 
 rose.o: rose.c gfx.h
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
-ripple.cmd: ripple.o util.lib
-	$(LD) $(CPM86_LDFLAGS) -o $@ $^ -mfloat=auto -lm
+clip.cmd: clip.o util.lib
+	$(LD) $(CPM86_LDFLAGS) -o $@ $^
+
+clip.o: clip.c gfx.h conio.h
+
+tiles.cmd: tiles.o util.lib
+	$(LD) $(CPM86_LDFLAGS) -o $@ $^
+
+tiles.o: tiles.c gfx.h conio.h
+
+ripple.cmd: ripple.o util.lib Makefile
+	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter-out Makefile,$^) -mfloat=auto -lm
 
 ripple.o: ripple.c gfx.h conio.h
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
-bwrose.cmd: bwrose.o util.lib
-	$(LD) $(CPM86_LDFLAGS) -o $@ $^ -mfloat=auto -lm
+bwrose.cmd: bwrose.o util.lib Makefile
+	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter-out Makefile,$^) -mfloat=auto -lm
 
 bwrose.o: bwrose.c gfx.h
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
@@ -185,11 +189,13 @@ mode.cmd: mode.o util.lib
 more.cmd: more.o
 	$(LD) $(CPM86_LDFLAGS) -o $@ $<
 
-util.lib: queue.o qcall.o cmdseg.o spawn.o util.o conio.o dirent.o dpb.o debug.o time.o os.o gfx.o gfxbios.o sub.o subfile.o
+util.lib: shapes.o gfx.o queue.o qcall.o cmdseg.o spawn.o util.o conio.o dirent.o dpb.o debug.o time.o os.o gfxbios.o sub.o subfile.o
 	rm -f $@
 	$(AR) $@ $^
 
 conio.o: conio.c conio.h util.h
+
+shapes.o: shapes.c gfx.h
 
 gfx.o: gfx.c gfx.h util.h conio.h
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
@@ -284,44 +290,53 @@ dosver.obj: dosver.asm
 clean:
 	$(RM) *.o *.h86 *.log *.sym *.prn *.lst *.obj $(CPM86TOOLS) $(DOSTOOLS) $(CPM86DEMOS) util.lib
 	$(RM) dosver.exe $(EXTRAS)
-	$(RM) cpmtest.img ccpmtest.img cpm86-bin.img cpm86-demo.img dostest.img dos-bin.img
+	$(RM) cpm86-bin.img cpm86-demo.img dos-bin.img
 	(cd pce;$(MAKE) clean)
 
 
-dostest.img: binaries Makefile
+dos-bin.img: binaries Makefile
 	@set -e; work=$$(mktemp -d ./.media.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
 	mformat -C -i "$$work/dos.img" -t 40 -h 2 -s 8 ::; \
-	mcopy -o -i "$$work/dos.img" $(DOSTOOLS) $(CPM86TOOLS) $(filter-out qdemo.cmd bridge.cmd jobctl.cmd jobexec.cmd,$(CPM86DEMOS)) ::; \
+	mcopy -o -i "$$work/dos.img" $(DOSTOOLS) $(CPM86TOOLS) $(filter-out tiles.cmd clip.cmd qdemo.cmd bridge.cmd jobctl.cmd jobexec.cmd,$(CPM86DEMOS)) ::; \
 	mv "$$work/dos.img" $@
 
-cpmtest.img: MEDIA_FILES=$(PCETOOLS) $(CPM86TOOLS) $(EXTRAS) $(LIBFILES)
-cpmtest.img: binaries $(LIBFILES)
+cpm86-bin.img: MEDIA_FILES=$(PCETOOLS) $(CPM86TOOLS) $(EXTRAS) $(LIBFILES)
+cpm86-bin.img: binaries $(LIBFILES)
 cpm86-demo.img: MEDIA_FILES=$(CPM86DEMOS) $(DEMODATA)
 cpm86-demo.img: $(CPM86DEMOS) $(DEMODATA)
 
-cpmtest.img cpm86-demo.img: Makefile diskdefs ref/bootsect.bin ref/loader.bin tools/pack_floppy_320.py tools/pack_floppy_order.py
+cpm86-bin.img cpm86-demo.img: Makefile diskdefs ref/bootsect.bin ref/loader.bin tools/pack_floppy_320.py tools/pack_floppy_order.py
 	@set -e; work=$$(mktemp -d ./.media.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
 	python3 tools/pack_floppy_320.py "$$work/logical.img" --format cpm86-320 --boot ref/bootsect.bin --loader ref/loader.bin; \
 	cpmcp -f cpm86-320 "$$work/logical.img" $(MEDIA_FILES) 0:; \
 	python3 tools/pack_floppy_order.py twist "$$work/logical.img" "$$work/physical.img"; \
 	mv "$$work/physical.img" $@
 
-.PHONY: test dosplus
+.PHONY: test cpmtest ccpmtest cdos32test cdos41test cdos62test dosplus dostest
 test: check-c check-ball check-asm check-ripple check-seg-fixture
 
-ccpmtest: cpmtest.img
+cpmtest ccpmtest cdos32test cdos41test cdos62test dosplus dostest: cpm86-bin.img cpm86-demo.img
+cdos32test cdos62test dosplus dostest: dos-bin.img
+
+ccpmtest:
 	@./ccpm86
 
-cpmtest: cpmtest.img
+cpmtest:
 	@./cpm86
 
-dosplus: cpmtest.img dostest.img
-	@./dosplus
+cdos32test:
+	@./cdos32
 
-cdos41test: cpmtest.img dostest.img
+cdos41test:
 	@./cdos41
 
-dostest: dostest.img
+cdos62test:
+	@./cdos62
+
+dosplus:
+	@./dosplus
+
+dostest:
 	@./dos
 
 .PHONY: test-keys
@@ -362,3 +377,13 @@ check-seg-fixture:
 
 check-seg-pce:
 	python3 tools/testseg.py --pce
+
+.PHONY: check-shapes-pce
+check-shapes-pce: util.lib
+	python3 tools/testshp.py
+
+.PHONY: check-shapes
+test: check-shapes
+check-shapes:
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	    cc -I. shapes.c tools/shpunit.c -o "$$tmp/shpunit" && "$$tmp/shpunit"

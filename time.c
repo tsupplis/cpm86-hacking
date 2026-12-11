@@ -118,11 +118,11 @@ static unsigned days_since_1978(y, m, d)
 
 /*
  * stamp_to_sysdt: decode a 4-byte BDOS time stamp (DW days since 1978-01-01
- * day 1, DB BCD hour, DB BCD min) into a struct sysdt.  Returns 0 ok, -1 bad.
+ * day 1, DB BCD hour, DB BCD min) into a sysdt_t.  Returns 0 ok, -1 bad.
  */
 static int stamp_to_sysdt(stamp, dt)
     char *stamp;
-    struct sysdt *dt;
+    sysdt_t *dt;
 {
     unsigned n;
     int y, m, len;
@@ -154,10 +154,10 @@ static int stamp_to_sysdt(stamp, dt)
 }
 
 /*
- * sysdt_to_stamp: encode a struct sysdt into a 4-byte BDOS time stamp.
+ * sysdt_to_stamp: encode a sysdt_t into a 4-byte BDOS time stamp.
  */
 static void sysdt_to_stamp(dt, stamp)
-    struct sysdt *dt;
+    sysdt_t *dt;
     char *stamp;
 {
     unsigned n;
@@ -176,7 +176,7 @@ static void sysdt_to_stamp(dt, stamp)
  * Returns 0 on success, -1 on failure.
  */
 int getdatetime(dt)
-    struct sysdt *dt;
+    sysdt_t *dt;
 {
     char stamp[5];
     int v, s;
@@ -211,7 +211,7 @@ int getdatetime(dt)
  * Returns 0 on success, -1 if unsupported.
  */
 int setdatetime(dt)
-    struct sysdt *dt;
+    sysdt_t *dt;
 {
     char stamp[5];
     int v;
@@ -252,7 +252,7 @@ int setdatetime(dt)
  */
 int getfdatetime(fcb, dt, which)
     char *fcb;
-    struct sysdt *dt;
+    sysdt_t *dt;
     int which;
 {
     char *stamp;
@@ -271,8 +271,8 @@ int getfdatetime(fcb, dt, which)
  */
 int setfdatetime(fcb, create_dt, update_dt)
     char *fcb;
-    struct sysdt *create_dt;
-    struct sysdt *update_dt;
+    sysdt_t *create_dt;
+    sysdt_t *update_dt;
 {
     char stamps[8];
 
@@ -295,11 +295,11 @@ int setfdatetime(fcb, create_dt, update_dt)
 }
 
 /*
- * epoch: convert a struct sysdt to Unix epoch (seconds since 1970-01-01 UTC).
+ * epoch: convert a sysdt_t to Unix epoch (seconds since 1970-01-01 UTC).
  * Returns EPOCH_ERR (-1L) if dt is invalid or the result does not fit in long.
  */
 long epoch(dt)
-    struct sysdt *dt;
+    sysdt_t *dt;
 {
     long days, seconds;
     int i;
@@ -332,7 +332,7 @@ long epoch(dt)
  */
 long epoch_now()
 {
-    struct sysdt dt;
+    sysdt_t dt;
 
     if (getdatetime(&dt) < 0)
         return EPOCH_ERR;

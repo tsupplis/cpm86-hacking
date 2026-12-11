@@ -58,6 +58,28 @@ gfx_bios_pixel_	proc	near
             ret
 gfx_bios_pixel_	endp
 
+; Read the palette index on BIOS graphics page zero (INT 10h AH=0Dh).
+            public gfx_bios_read_
+gfx_bios_read_ proc near
+            push bp
+            mov bp,sp
+            push bx
+            push si
+            push di
+            xor bx,bx
+            mov cx,4[bp]
+            mov dx,6[bp]
+            mov ah,0Dh
+            int 10h
+            xor ah,ah
+            pop di
+            pop si
+            pop bx
+            pop bp
+            ret
+gfx_bios_read_ endp
+
+
 	        public	gfx_bios_text_
 gfx_bios_text_	proc	near
             push	bp
@@ -113,7 +135,7 @@ gfx_cga_clear_ proc near
             ret
 gfx_cga_clear_ endp
 
-; cgabyte(offset, mask, bits, xor_pixel)
+; cgabyte(offset, mask, bits, op)
             public gfx_cga_byte_
 gfx_cga_byte_ proc near
             push bp
@@ -125,7 +147,12 @@ gfx_cga_byte_ proc near
             mov bx,4[bp]
             mov al,es:[bx]
             cmp word ptr 10[bp],0
+            je cga_replace
+            cmp word ptr 10[bp],1
             jne cga_xor
+            or al,byte ptr 8[bp]
+            jmp cga_store
+cga_replace:
             mov ah,byte ptr 6[bp]
             not ah
             and al,ah
@@ -141,7 +168,7 @@ cga_store:
             ret
 gfx_cga_byte_ endp
 
-; hgcbyte(offset, mask, bits, xor_pixel): same contract as gfx_cga_byte_
+; hgcbyte(offset, mask, bits, op): same contract as gfx_cga_byte_
 ; on the Hercules page-zero framebuffer at B000:0000.
             public gfx_hgc_byte_
 gfx_hgc_byte_ proc near
@@ -154,7 +181,12 @@ gfx_hgc_byte_ proc near
             mov bx,4[bp]
             mov al,es:[bx]
             cmp word ptr 10[bp],0
+            je hgc_replace
+            cmp word ptr 10[bp],1
             jne hgc_xor
+            or al,byte ptr 8[bp]
+            jmp hgc_store
+hgc_replace:
             mov ah,byte ptr 6[bp]
             not ah
             and al,ah
@@ -429,9 +461,9 @@ gfx_ega_clear_ proc near
             ret
 gfx_ega_clear_ endp
 
-; egabyte(offset, mask, color): write mode 2 expands the low four color
+; egabyte(offset, mask, color, op): write mode 2 expands the low four color
 ; bits into four planes. Reading the destination loads all four latches;
-; the bit mask preserves neighboring pixels. Bit 7 requests XOR.
+; the bit mask preserves neighboring pixels. The op selects COPY, OR or XOR.
             public gfx_ega_byte_
 gfx_ega_byte_ proc near
             push bp
@@ -448,8 +480,11 @@ gfx_ega_byte_ proc near
             mov ax,0205h
             out dx,ax
             mov ax,0003h
-            test byte ptr 8[bp],80h
-            jz ega_pixel_replace
+            cmp word ptr 10[bp],0
+            je ega_pixel_replace
+            mov ah,10h              ; graphics controller logical OR
+            cmp word ptr 10[bp],1
+            je ega_pixel_replace
             mov ah,18h
 ega_pixel_replace:
             out dx,ax
@@ -523,7 +558,7 @@ gfx_bios_palette_entry_ endp
 
 ; Mode 13h: BIOS-configured chain-4, one byte per pixel at A000:y*320+x.
 ; GC mode 40h must keep its 256-colour shift, so no planar registers are
-; touched; the full colour byte is stored without an XOR interpretation.
+; touched; all eight colour bits participate in the selected operation.
             public gfx_vga_clear_
 gfx_vga_clear_ proc near
             push es
@@ -553,6 +588,15 @@ gfx_vga_byte_ proc near
             mov es,ax
             mov bx,4[bp]
             mov al,byte ptr 6[bp]
+            cmp word ptr 8[bp],0
+            je vga_store
+            cmp word ptr 8[bp],1
+            jne vga_xor
+            or al,es:[bx]
+            jmp vga_store
+vga_xor:
+            xor al,es:[bx]
+vga_store:
             mov es:[bx],al
             pop bx
             pop es

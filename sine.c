@@ -25,44 +25,6 @@
 #define PI             3.14159265358979323846
 
 #ifndef __STDC__
-void draw_line(x0, y0, x1, y1, color)
-    int x0;
-    int y0;
-    int x1;
-    int y1;
-    int color;
-#else
-void draw_line(int x0, int y0, int x1, int y1, int color)
-#endif
-{
-    int dx = x1 - x0;
-    int dy = y1 - y0;
-    int sx = (dx >= 0) ? 1 : -1;
-    int sy = (dy >= 0) ? 1 : -1;
-    int err, e2;
-
-    if (dx < 0) dx = -dx;
-    if (dy < 0) dy = -dy;
-    err = dx - dy;
-
-    while (1) {
-        if (x0 >= 0 && x0 < SCREEN_WIDTH && y0 >= 0 && y0 < SCREEN_HEIGHT)
-            gfx_pixel(x0, y0, color);
-        if (x0 == x1 && y0 == y1)
-            break;
-        e2 = err << 1;
-        if (e2 > -dy) {
-            err -= dy;
-            x0 += sx;
-        }
-        if (e2 < dx) {
-            err += dx;
-            y0 += sy;
-        }
-    }
-}
-
-#ifndef __STDC__
 void draw_axes()
 #else
 void draw_axes(void)
@@ -71,16 +33,16 @@ void draw_axes(void)
     int i;
 
     /* X axis: from x = 30 to x = 610 at y = ORIGIN_Y */
-    draw_line(30, ORIGIN_Y, 610, ORIGIN_Y, COLOR_AXIS);
+    gfx_line(30, ORIGIN_Y, 610, ORIGIN_Y, COLOR_AXIS);
     /* X axis arrowhead */
-    draw_line(610, ORIGIN_Y, 600, ORIGIN_Y - 5, COLOR_AXIS);
-    draw_line(610, ORIGIN_Y, 600, ORIGIN_Y + 5, COLOR_AXIS);
+    gfx_line(610, ORIGIN_Y, 600, ORIGIN_Y - 5, COLOR_AXIS);
+    gfx_line(610, ORIGIN_Y, 600, ORIGIN_Y + 5, COLOR_AXIS);
 
     /* Y axis: from y = 325 down to y = 25 at x = ORIGIN_X (center) */
-    draw_line(ORIGIN_X, 325, ORIGIN_X, 25, COLOR_AXIS);
+    gfx_line(ORIGIN_X, 325, ORIGIN_X, 25, COLOR_AXIS);
     /* Y axis arrowhead */
-    draw_line(ORIGIN_X, 25, ORIGIN_X - 6, 35, COLOR_AXIS);
-    draw_line(ORIGIN_X, 25, ORIGIN_X + 6, 35, COLOR_AXIS);
+    gfx_line(ORIGIN_X, 25, ORIGIN_X - 6, 35, COLOR_AXIS);
+    gfx_line(ORIGIN_X, 25, ORIGIN_X + 6, 35, COLOR_AXIS);
 
     /* X axis tick marks at -2pi, -3pi/2, -pi, -pi/2, pi/2, pi, 3pi/2, 2pi */
     for (i = -4; i <= 4; i++) {
@@ -89,15 +51,15 @@ void draw_axes(void)
         {
             int tx = ORIGIN_X + i * (HALF_WIDTH / 4);
             int tick_h = (i % 2 == 0) ? 6 : 3; /* Major tick at multiples of pi */
-            draw_line(tx, ORIGIN_Y - tick_h, tx, ORIGIN_Y + tick_h, COLOR_ACCENT);
+            gfx_line(tx, ORIGIN_Y - tick_h, tx, ORIGIN_Y + tick_h, COLOR_ACCENT);
         }
     }
 
     /* Y axis tick marks at +1.0, +0.5, -0.5, -1.0 */
-    draw_line(ORIGIN_X - 6, ORIGIN_Y - AMPLITUDE, ORIGIN_X + 6, ORIGIN_Y - AMPLITUDE, COLOR_ACCENT);
-    draw_line(ORIGIN_X - 4, ORIGIN_Y - (AMPLITUDE / 2), ORIGIN_X + 4, ORIGIN_Y - (AMPLITUDE / 2), COLOR_ACCENT);
-    draw_line(ORIGIN_X - 4, ORIGIN_Y + (AMPLITUDE / 2), ORIGIN_X + 4, ORIGIN_Y + (AMPLITUDE / 2), COLOR_ACCENT);
-    draw_line(ORIGIN_X - 6, ORIGIN_Y + AMPLITUDE, ORIGIN_X + 6, ORIGIN_Y + AMPLITUDE, COLOR_ACCENT);
+    gfx_line(ORIGIN_X - 6, ORIGIN_Y - AMPLITUDE, ORIGIN_X + 6, ORIGIN_Y - AMPLITUDE, COLOR_ACCENT);
+    gfx_line(ORIGIN_X - 4, ORIGIN_Y - (AMPLITUDE / 2), ORIGIN_X + 4, ORIGIN_Y - (AMPLITUDE / 2), COLOR_ACCENT);
+    gfx_line(ORIGIN_X - 4, ORIGIN_Y + (AMPLITUDE / 2), ORIGIN_X + 4, ORIGIN_Y + (AMPLITUDE / 2), COLOR_ACCENT);
+    gfx_line(ORIGIN_X - 6, ORIGIN_Y + AMPLITUDE, ORIGIN_X + 6, ORIGIN_Y + AMPLITUDE, COLOR_ACCENT);
 
     /* Text labels in bright white */
     gfx_text(42, 2, "y", COLOR_TEXT);
@@ -126,7 +88,7 @@ void sine_demo(void)
         y = ORIGIN_Y - (int)(s * (double)AMPLITUDE);
 
         if (prev_x >= 0) {
-            draw_line(prev_x, prev_y, x, y, COLOR_SINE);
+            gfx_line(prev_x, prev_y, x, y, COLOR_SINE);
         } else {
             gfx_pixel(x, y, COLOR_SINE);
         }

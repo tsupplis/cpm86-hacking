@@ -360,6 +360,43 @@ Graphics modes depend on OS and adapter support; see [graphics.md](graphics.md).
 
 ---
 
+### Drawing shapes
+
+`gfx_size(&width, &height)` returns the active graphics dimensions in pixels
+and returns zero in both outputs in text mode. Coordinates are signed 16-bit
+pixels from the top left. The following void functions clip to this viewport.
+
+| Function | Pixels drawn |
+| --- | --- |
+| `gfx_line(x0, y0, x1, y1, color)` | Bresenham line including both endpoints. Clipping preserves the original raster. |
+| `gfx_rect(x0, y0, x1, y1, color)` | Outline between opposite corners, supplied in either order. |
+| `gfx_fill_rect(x0, y0, x1, y1, color)` | Solid rectangle including all four edges. |
+| `gfx_circle(cx, cy, radius, color)` | Disk pixels with an immediately adjacent horizontal or vertical neighbour outside the disk. |
+| `gfx_fill_circle(cx, cy, radius, color)` | Solid disk including pixel centres at distance at most `radius`. |
+
+A zero radius draws the centre. A negative radius, fully clipped shape, or
+text-mode call draws nothing. Clipping does not introduce an outline along
+the screen edge. Shapes use the colour semantics of `gfx_pixel`. In mode
+13h all eight bits select the palette index. In the other graphics modes,
+bit 7 requests XOR. Each primitive touches each of its pixels once.
+
+### Drawing tiles
+
+`int gfx_tile_draw(int x, int y, const gfx_tile_t *tile, int op)` draws an
+8×8 tile at pixel coordinates. Each source byte is a palette index for
+the active mode. A null mask draws every pixel; otherwise supply eight row
+bytes, most significant bit on the left. A cleared bit leaves the destination
+untouched, so index zero can represent opaque black.
+
+`GFX_COPY` replaces the destination index, `GFX_OR` sets its source bits,
+and `GFX_XOR` toggles them. In VGA mode 13h all eight bits participate.
+Drawing an XOR tile twice restores the original if nothing else changed those
+pixels. Coordinates are clipped on every edge. Success (including a completely
+off-screen tile) returns 0. A missing tile, invalid operation or inactive
+graphics mode returns -1 before drawing. The tile and mask belong to the caller.
+See `tiles.c` for restoring a moving sprite from background tiles.
+
+
 ## 6. Date, Time & Epoch (`util.h`)
 
 Reads/writes clocks and file timestamps; converts dates to Unix seconds.
@@ -369,11 +406,11 @@ Times are treated as UTC.
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `getdatetime` | `int getdatetime(struct sysdt *dt)` | Gets the current date and time. |
-| `setdatetime` | `int setdatetime(struct sysdt *dt)` | Sets the current date and time. |
-| `getfdatetime` | `int getfdatetime(char *fcb, struct sysdt *dt, int which)` | Gets a file's creation/access or modification time. |
-| `setfdatetime` | `int setfdatetime(char *fcb, struct sysdt *create_dt, struct sysdt *update_dt)` | Sets a file's creation/access and modification times. |
-| `epoch` | `long epoch(struct sysdt *dt)` | Converts a date and time to Unix seconds. |
+| `getdatetime` | `int getdatetime(sysdt_t *dt)` | Gets the current date and time. |
+| `setdatetime` | `int setdatetime(sysdt_t *dt)` | Sets the current date and time. |
+| `getfdatetime` | `int getfdatetime(char *fcb, sysdt_t *dt, int which)` | Gets a file's creation/access or modification time. |
+| `setfdatetime` | `int setfdatetime(char *fcb, sysdt_t *create_dt, sysdt_t *update_dt)` | Sets a file's creation/access and modification times. |
+| `epoch` | `long epoch(sysdt_t *dt)` | Converts a date and time to Unix seconds. |
 | `epoch_now` | `long epoch_now(void)` | Gets the current time in Unix seconds. |
 | `gettime` | `int gettime(char *stamp)` | Gets the current date and time in native format. |
 | `settime` | `int settime(char *stamp)` | Sets the current date and time from native format. |
@@ -391,19 +428,20 @@ Times are treated as UTC.
 Packed stamps contain a little-endian 16-bit day count (1 = 1978-01-01),
 then BCD hour and minute. Supply five bytes for clock calls. Read seconds
 from the return value of `gettime`. DOS Plus 1.2 left the fifth byte untouched. File-stamp buffers contain two four-byte stamps: create/access,
-then update. Prefer the `sysdt` functions unless packed data is needed.
+then update. Prefer the `sysdt_t` functions unless packed data is needed.
 
 ### Structures & Constants
 
 ```c
-struct sysdt {
+/* The original struct sysdt tag remains available. */
+typedef struct sysdt {
     int year;   /* 2000..2099 */
     int mon;    /* 1..12 */
     int day;    /* 1..31 */
     int hour;   /* 0..23 */
     int min;    /* 0..59 */
     int sec;    /* 0..59 */
-};
+} sysdt_t;
 
 #define EPOCH_ERR  (-1L)   /* returned by epoch_now() / epoch() on error */
 ```
@@ -485,6 +523,8 @@ Returns the next offset.
 
 ## 9. CMD Segment Views (`cmdseg.h`)
 
+The public handle is `cmdseg_t`. The original typedef `cmdseg` remains available.
+
 `cmdseg.c` provides bounded access to loader-owned EXTRA and AUX groups in
 CP/M-86 CMD programs. It is linked into `util.lib`; include the standalone `cmdseg.h` for its
 types, constants and declarations. No additional assembly module is required. This uses the Aztec small-model DATA base page
@@ -495,15 +535,15 @@ Add the groups at build time with `cmdmod`.
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `cmdseg_open` | `int cmdseg_open(cmdseg *h, unsigned group, unsigned mode)` | Open `CMD_EXTRA` or `CMD_AUX1` through `CMD_AUX4`, with `CMD_RDONLY` or `CMD_RDWR`. Starts at offset zero. |
-| `cmdseg_slice` | `int cmdseg_slice(cmdseg *h, const cmdseg *parent, unsigned long offset, unsigned long length)` | Create an independent view, relative to the parent's start, inheriting its access mode. |
-| `cmdseg_size` | `unsigned long cmdseg_size(const cmdseg *h)` | Size of this view in bytes. |
-| `cmdseg_tell` | `unsigned long cmdseg_tell(const cmdseg *h)` | Current offset relative to this view. |
-| `cmdseg_seek` | `int cmdseg_seek(cmdseg *h, unsigned long offset)` | Set the cursor; seeking exactly to the end is allowed. |
-| `cmdseg_read` | `long cmdseg_read(cmdseg *h, void *buffer, unsigned count)` | Copy up to `count` bytes, advancing the cursor. Returns bytes copied, zero at end, or a negative error. |
-| `cmdseg_write` | `long cmdseg_write(cmdseg *h, const void *buffer, unsigned count)` | Copy all `count` bytes and advance. Rejects writes exceeding the view or using a read-only handle. |
-| `cmdseg_getc` | `int cmdseg_getc(cmdseg *h)` | Read one byte, returning 0–255, `CMDSEG_EOF`, or a negative error. |
-| `cmdseg_close` | `void cmdseg_close(cmdseg *h)` | Invalidate this handle. Does not release loader-owned memory. |
+| `cmdseg_open` | `int cmdseg_open(cmdseg_t *h, unsigned group, unsigned mode)` | Open `CMD_EXTRA` or `CMD_AUX1` through `CMD_AUX4`, with `CMD_RDONLY` or `CMD_RDWR`. Starts at offset zero. |
+| `cmdseg_slice` | `int cmdseg_slice(cmdseg_t *h, const cmdseg_t *parent, unsigned long offset, unsigned long length)` | Create an independent view, relative to the parent's start, inheriting its access mode. |
+| `cmdseg_size` | `unsigned long cmdseg_size(const cmdseg_t *h)` | Size of this view in bytes. |
+| `cmdseg_tell` | `unsigned long cmdseg_tell(const cmdseg_t *h)` | Current offset relative to this view. |
+| `cmdseg_seek` | `int cmdseg_seek(cmdseg_t *h, unsigned long offset)` | Set the cursor; seeking exactly to the end is allowed. |
+| `cmdseg_read` | `long cmdseg_read(cmdseg_t *h, void *buffer, unsigned count)` | Copy up to `count` bytes, advancing the cursor. Returns bytes copied, zero at end, or a negative error. |
+| `cmdseg_write` | `long cmdseg_write(cmdseg_t *h, const void *buffer, unsigned count)` | Copy all `count` bytes and advance. Rejects writes exceeding the view or using a read-only handle. |
+| `cmdseg_getc` | `int cmdseg_getc(cmdseg_t *h)` | Read one byte, returning 0–255, `CMDSEG_EOF`, or a negative error. |
+| `cmdseg_close` | `void cmdseg_close(cmdseg_t *h)` | Invalidate this handle. Does not release loader-owned memory. |
 
 `open`, `slice` and `seek` return zero on success. Errors are `CMDSEG_ARG`
 (invalid argument), `CMDSEG_CLOSED`, `CMDSEG_RANGE`, `CMDSEG_RDONLY`,
@@ -542,7 +582,7 @@ Add the groups at build time with `cmdmod`.
 
 int read_payload(unsigned long offset, unsigned long length)
 {
-    cmdseg group, payload;
+    cmdseg_t group, payload;
     char buffer[128];
     long count;
 

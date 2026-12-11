@@ -74,7 +74,7 @@ int getftime(fcb) char *fcb; {
 int setftime() { return 0; }
 ''' + CHECK + r'''
 int main() {
-    struct sysdt dt;
+    sysdt_t dt;
     char fcb[36];
     check(getdatetime(&dt)==0 && dt.sec==45 && dt.hour==12 && dt.min==34,
           "Concurrent seconds");
@@ -100,7 +100,7 @@ int main() {
     check(epoch(&dt)==EPOCH_ERR,"2040 rejected, not wrapped");
     dt.year=2099;
     check(epoch(&dt)==EPOCH_ERR,"2099 rejected, not wrapped");
-    check(epoch((struct sysdt *)0)==EPOCH_ERR,"null date");
+    check(epoch((sysdt_t *)0)==EPOCH_ERR,"null date");
     printf("TEST-PASS\n");
     return 0;
 }

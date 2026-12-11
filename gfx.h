@@ -20,6 +20,17 @@
 #define MODE_VGA_320X200        19      /* 0x13: 320x200, 256 colors */
 #define MODE_HERCULES           127     /* 0x7F: 720x348, monochrome */
 
+/* Each pixel is a palette index. An optional 8-byte mask selects the
+ * visible pixels (bit 7 is the left edge). A null mask draws all 64. */
+typedef struct gfx_tile {
+    unsigned char pixels[8][8];
+    const unsigned char *mask;
+} gfx_tile_t;
+
+#define GFX_COPY 0
+#define GFX_OR   1
+#define GFX_XOR  2
+
 /* gfx_mode returns 0 when issued, -1 for an unsupported OS or mode.
  * BIOS: BDOS 22h, >=60h or non-Concurrent 41h (DOS Plus), modes 3/4/6 and
  * 0Dh..13h.
@@ -39,6 +50,13 @@
  * See GRAPHICS.md for adapter and OS restrictions.
  */
 #ifndef __STDC__
+void gfx_size();
+void gfx_line();
+void gfx_rect();
+void gfx_fill_rect();
+void gfx_circle();
+void gfx_fill_circle();
+int gfx_tile_draw();
 int gfx_mode();
 void gfx_palette();
 int gfx_palette_entry();
@@ -46,6 +64,13 @@ int gfx_dac_entry();
 void gfx_pixel();
 void gfx_text();
 #else
+void gfx_size(int *width, int *height);
+void gfx_line(int x0, int y0, int x1, int y1, int color);
+void gfx_rect(int x0, int y0, int x1, int y1, int color);
+void gfx_fill_rect(int x0, int y0, int x1, int y1, int color);
+void gfx_circle(int cx, int cy, int radius, int color);
+void gfx_fill_circle(int cx, int cy, int radius, int color);
+int gfx_tile_draw(int x, int y, const gfx_tile_t *tile, int op);
 int gfx_mode(int mode);
 void gfx_palette(int palette);
 int gfx_palette_entry(int index, int color);

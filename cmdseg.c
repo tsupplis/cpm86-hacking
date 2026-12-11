@@ -43,14 +43,14 @@ static int cs_copy(unsigned segment, unsigned offset, void *buffer,
 }
 #endif
 
-void cmdseg_close(cmdseg *h)
+void cmdseg_close(cmdseg_t *h)
 {
     if (!h) return;
     h->_segment = h->_mode = 0;
     h->_start = h->_size = h->_pos = 0;
 }
 
-int cmdseg_open(cmdseg *h, unsigned group, unsigned mode)
+int cmdseg_open(cmdseg_t *h, unsigned group, unsigned mode)
 {
     unsigned segment;
     unsigned long size;
@@ -71,10 +71,10 @@ int cmdseg_open(cmdseg *h, unsigned group, unsigned mode)
     return 0;
 }
 
-int cmdseg_slice(cmdseg *h, const cmdseg *parent,
+int cmdseg_slice(cmdseg_t *h, const cmdseg_t *parent,
                  unsigned long offset, unsigned long length)
 {
-    cmdseg view;
+    cmdseg_t view;
     if (!h || !parent) return CMDSEG_ARG;
     if (!parent->_segment) return CMDSEG_CLOSED;
     if (offset > parent->_size || length > parent->_size - offset)
@@ -87,17 +87,17 @@ int cmdseg_slice(cmdseg *h, const cmdseg *parent,
     return 0;
 }
 
-unsigned long cmdseg_size(const cmdseg *h)
+unsigned long cmdseg_size(const cmdseg_t *h)
 {
     return h && h->_segment ? h->_size : 0;
 }
 
-unsigned long cmdseg_tell(const cmdseg *h)
+unsigned long cmdseg_tell(const cmdseg_t *h)
 {
     return h && h->_segment ? h->_pos : 0;
 }
 
-int cmdseg_seek(cmdseg *h, unsigned long offset)
+int cmdseg_seek(cmdseg_t *h, unsigned long offset)
 {
     if (!h) return CMDSEG_ARG;
     if (!h->_segment) return CMDSEG_CLOSED;
@@ -106,7 +106,7 @@ int cmdseg_seek(cmdseg *h, unsigned long offset)
     return 0;
 }
 
-static long transfer(cmdseg *h, void *buffer, unsigned count, int writing)
+static long transfer(cmdseg_t *h, void *buffer, unsigned count, int writing)
 {
     unsigned long remaining;
     int result;
@@ -129,17 +129,17 @@ static long transfer(cmdseg *h, void *buffer, unsigned count, int writing)
     return (long)count;
 }
 
-long cmdseg_read(cmdseg *h, void *buffer, unsigned count)
+long cmdseg_read(cmdseg_t *h, void *buffer, unsigned count)
 {
     return transfer(h, buffer, count, 0);
 }
 
-long cmdseg_write(cmdseg *h, const void *buffer, unsigned count)
+long cmdseg_write(cmdseg_t *h, const void *buffer, unsigned count)
 {
     return transfer(h, (void *)buffer, count, 1);
 }
 
-int cmdseg_getc(cmdseg *h)
+int cmdseg_getc(cmdseg_t *h)
 {
     unsigned char byte;
     long result;

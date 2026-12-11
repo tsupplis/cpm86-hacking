@@ -27,14 +27,14 @@ typedef struct dpb_t {
  * YY 00-99 means 2000-2099.  Times are treated as UTC.
  */
 
-struct sysdt {
+typedef struct sysdt {
     int year;   /* 2000..2099 */
     int mon;    /* 1..12      */
     int day;    /* 1..31      */
     int hour;   /* 0..23      */
     int min;    /* 0..59      */
     int sec;    /* 0..59      */
-};
+} sysdt_t;
 
 #define EPOCH_ERR  (-1L)    /* epoch errors, including signed long overflow */
 
@@ -94,11 +94,11 @@ unsigned int setcmode(unsigned int mode);
 
 int gettime(char *stamp);
 int settime(char *stamp);
-int getdatetime(struct sysdt *dt);
-int setdatetime(struct sysdt *dt);
-int getfdatetime(char *fcb, struct sysdt *dt, int which);
-int setfdatetime(char *fcb, struct sysdt *create_dt, struct sysdt *update_dt);
-long epoch(struct sysdt *dt);
+int getdatetime(sysdt_t *dt);
+int setdatetime(sysdt_t *dt);
+int getfdatetime(char *fcb, sysdt_t *dt, int which);
+int setfdatetime(char *fcb, sysdt_t *create_dt, sysdt_t *update_dt);
+long epoch(sysdt_t *dt);
 long epoch_now(void);
 
 int p_spawn(char *cmd);
