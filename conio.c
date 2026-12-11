@@ -81,6 +81,30 @@ static char getch_buffer[GETCH_BUFLEN];
 static int getch_count, getch_head;
 static int direct_output;
 
+#ifndef __STDC__
+int editline(buf, capacity)
+    char *buf;
+    int capacity;
+#else
+int editline(char *buf, int capacity)
+#endif
+{
+    /* BDOS expects a data-segment buffer with a two-byte header. */
+    static unsigned char line[2 + 255 + 1];
+    int i, length;
+
+    if (!buf || capacity < 2)
+        return -1;
+    line[0] = capacity > 256 ? 255 : capacity - 1;
+    line[1] = 0;
+    bdos(10, line);
+    length = line[1];
+    for (i = 0; i < length; ++i)
+        buf[i] = line[2 + i];
+    buf[length] = 0;
+    return length;
+}
+
 int kbhit()
 {
     return getch_count ? 255 : bdos(6, 254);

@@ -147,6 +147,7 @@ Raw console I/O and display control for the PC's VT52-style console.
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
+| `editline` | `int editline(char *buf, int capacity)` | Reads an OS-edited, echoed console line using BDOS 10. Returns the length excluding Enter and NUL-terminates the result. Capacity includes the terminator. A null buffer or capacity below 2 returns -1 before reading. Maximum input is 255 bytes. |
 | `kbhit` | `int kbhit(void)` | Checks whether console input is waiting. |
 | `getch` | `int getch(void)` | Reads a console character without echo. |
 | `conout_direct` | `void conout_direct(int enabled)` | When enabled, routes console output through BDOS 6. Default output uses BDOS 2. |
@@ -169,6 +170,7 @@ Raw console I/O and display control for the PC's VT52-style console.
 
 ### Usage notes
 
+- `editline` reads directly from BDOS. Consume any typeahead buffered by `getch` before switching to line input.
 - `kbhit` returns nonzero for either library-buffered input or input waiting at the console.
 - Enable `conout_direct(1)` when pairing screen updates with direct input on CP/M-86 1.1. This bypasses the normal output path's input lookahead and TAB expansion. Bytes FEh and FFh still use BDOS 2 because they select input operations in BDOS 6.
 - `getch` waits for input, preserves high-bit bytes, and does no editing or key decoding.

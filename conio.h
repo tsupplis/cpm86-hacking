@@ -26,6 +26,7 @@
 /* crtreset also clears/homes the active text mode on DOS Plus to reset
  * XIOS scrolling state through the installed BIOS interrupt hook. */
 #ifndef __STDC__
+int editline();
 int kbhit();
 int getch();
 clrscr();
@@ -46,6 +47,7 @@ int cputc();
 conout_direct();
 scrmode();
 #else
+int editline(char *buf, int capacity);
 int kbhit();
 int getch();
 void clrscr();
