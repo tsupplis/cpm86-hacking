@@ -56,6 +56,7 @@ typedef struct gfx_tile {
  * See GRAPHICS.md for adapter and OS restrictions.
  */
 #ifndef __STDC__
+int gfx_scanline();
 int gfx_color_caps();
 void gfx_size();
 void gfx_line();
@@ -71,6 +72,9 @@ int gfx_dac_entry();
 void gfx_pixel();
 void gfx_text();
 #else
+/* Copy count palette indices, clipped horizontally. Returns -1 for a
+ * null source, negative count or inactive graphics, otherwise zero. */
+int gfx_scanline(int x, int y, const unsigned char *pixels, int count);
 int gfx_color_caps(void);
 void gfx_size(int *width, int *height);
 void gfx_line(int x0, int y0, int x1, int y1, int color);

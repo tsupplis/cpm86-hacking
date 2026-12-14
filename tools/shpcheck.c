@@ -3,7 +3,44 @@
 #include "gfx.h"
 
 extern int gfx_bios_read();
-static int modes[] = {4, 6, 16, 19};
+static int modes[] = {4, 6, 13, 14, 16, 18, 19};
+static int caps;
+
+/* Independent BIOS reads cover the high half of the VGA page, all
+ * four planes, unaligned edges, clipping and adjacent sentinel pixels. */
+static int check_row(int mode, int width, int height)
+{
+    static unsigned char pixels[640];
+    int i, y = height - 1;
+    int mask = mode == 19 ? 255 : mode == 4 ? 3 : mode == 6 ? 1 : 15;
+
+    for (i = 0; i < width; ++i)
+        pixels[i] = (i * 13 + (i >> 2) + 193) & 255;
+    if (gfx_scanline(0, y, pixels, width)) return 7;
+    /* Repeated detection must preserve both mode and pixel contents. */
+    if (gfx_color_caps() != caps) return 13;
+    for (i = 0; i < width; ++i)
+        if (gfx_bios_read(i, y) != (pixels[i] & mask)) return 8;
+    if (gfx_scanline(3, y, pixels + 1, 25)) return 9;
+    for (i = 2; i < 29; ++i)
+        if (gfx_bios_read(i, y) != (pixels[i == 2 || i == 28 ? i : i-2] & mask))
+            return 10;
+    if (gfx_scanline(0, y, pixels, 0) ||
+        gfx_scanline(width, y, pixels, 32767) ||
+        gfx_scanline(-3, y, pixels, 12) ||
+        gfx_scanline(width - 1, y, pixels, 20) ||
+        gfx_scanline(-32767-1, y, pixels, 32767) ||
+        gfx_scanline(0, height, pixels, 5) ||
+        gfx_scanline(0, y, pixels, -1) != -1 ||
+        gfx_scanline(0, y, NULL, 1) != -1) return 11;
+    if (gfx_bios_read(0, y) != (pixels[3] & mask) ||
+        gfx_bios_read(8, y) != (pixels[11] & mask) ||
+        gfx_bios_read(width-1, y) != (pixels[0] & mask)) return 12;
+    /* A register or map mask left behind by a transfer breaks later writes. */
+    gfx_pixel(32, y, mask);
+    if (gfx_bios_read(32, y) != mask) return 14;
+    return 0;
+}
 
 static int check(int mode)
 {
@@ -45,29 +82,34 @@ static int check(int mode)
         gfx_circle(26, 18, 2, 129);
         if (gfx_bios_read(17,18) || gfx_bios_read(26,16)) return 5;
     }
-    return 0;
+    return check_row(mode, w, h);
 }
 
 int main(void)
 {
     int i, result, w, h;
-    int expected = GFX_CAP_EGA_200 | GFX_CAP_EGA_350 | GFX_CAP_VGA;
+    int count = 0;
+    unsigned char pixel = 1;
 
-    /* Both test guests use VGA. A probe must leave the viewport alone. */
-    result = gfx_color_caps();
+    caps = gfx_color_caps();
     gfx_size(&w, &h);
-    if (result != expected || w || h) {
-        printf("\nFAIL shapes capabilities %d viewport %d x %d\n", result, w, h);
+    if (w || h || gfx_scanline(0, 0, &pixel, 1) != -1) {
+        printf("\nFAIL shapes initial viewport %d x %d\n", w, h);
         return 1;
     }
-    for (i = 0; i < 4; ++i) {
+    for (i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+        if (modes[i] >= 18 && !(caps & GFX_CAP_VGA)) continue;
+        if (modes[i] == 16 && !(caps & GFX_CAP_EGA_350)) continue;
+        if ((modes[i] == 13 || modes[i] == 14) && !(caps & GFX_CAP_EGA_200))
+            continue;
         result = check(modes[i]);
         gfx_mode(MODE_TEXT);
         if (result) {
             printf("\nFAIL shapes mode %d check %d\n", modes[i], result);
             return 1;
         }
+        ++count;
     }
-    printf("\nPASS native: shapes in CGA 4/6, EGA 10h and VGA 13h\n");
+    printf("\nPASS native: shapes caps=%d modes=%d\n", caps, count);
     return 0;
 }

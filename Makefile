@@ -195,8 +195,8 @@ more.cmd: more.o util.lib
 
 # lb.exe receives a DOS command tail. Keep each batch short and put
 # callers before their dependencies for the single-pass Aztec linker.
-UTIL_FIRST = shapes.o gfx.o gfxdraw.o queue.o qcall.o cmdseg.o spawn.o util.o conio.o
-UTIL_LAST = dirent.o dpb.o debug.o time.o os.o gfxbios.o subfile.o sub.o
+UTIL_FIRST = shapes.o gfxscan.o gfx.o gfxdraw.o queue.o qcall.o cmdseg.o spawn.o util.o conio.o
+UTIL_LAST = dirent.o dpb.o debug.o time.o os.o gfxrow.o gfxbios.o subfile.o sub.o
 
 util.lib: $(UTIL_FIRST) $(UTIL_LAST) Makefile
 	@set -e; work=$$(mktemp -d ./.lib.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
@@ -207,6 +207,11 @@ util.lib: $(UTIL_FIRST) $(UTIL_LAST) Makefile
 conio.o: conio.c conio.h util.h
 
 shapes.o: shapes.c gfx.h
+
+gfxscan.o: gfxscan.c gfxpriv.h gfx.h
+
+gfxrow.o: gfxrow.asm
+	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
 gfxdraw.o: gfxdraw.c gfxpriv.h gfx.h
 

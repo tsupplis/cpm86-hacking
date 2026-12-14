@@ -12,6 +12,7 @@ typedef struct {
     void (*text)(const gfx_view_t *, int, int, char *, int);
 } gfx_render_t;
 
+const gfx_view_t *gfx_viewport(void);
 extern const gfx_render_t gfx_direct_render;
 extern const gfx_render_t gfx_bios_render;
 #endif

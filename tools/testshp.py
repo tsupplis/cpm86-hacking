@@ -14,11 +14,15 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['aztec43_acc', '-target=cpm86', '-I.', '-o', 'probe.cmd',
                     'shpcheck.c', 'util.lib'], check=True, cwd=build, timeout=60)
     for concurrent in (False, True):
-        with tempfile.TemporaryDirectory() as guest:
-            folder = Path(guest)
-            shutil.copy(build / 'probe.cmd', folder)
-            screen = run_probe(root, folder, concurrent)
-            if 'PASS native: shapes' not in screen or 'FAIL shapes' in screen:
-                raise RuntimeError(screen)
-            print(('Concurrent CP/M-86' if concurrent else 'CP/M-86') +
-                  ': four graphics modes passed', flush=True)
+        # Check the result against the configured adapter, independently
+        # of the guest's choice of modes. A missed probe cannot skip a test.
+        for adapter, caps, modes in [('cga', 0, 2), ('ega', 3, 5), ('vga', 7, 7)]:
+            with tempfile.TemporaryDirectory() as guest:
+                folder = Path(guest)
+                shutil.copy(build / 'probe.cmd', folder)
+                screen = run_probe(root, folder, concurrent, adapter)
+                expected = f'PASS native: shapes caps={caps} modes={modes}'
+                if expected not in screen or 'FAIL shapes' in screen:
+                    raise RuntimeError(adapter, concurrent, screen)
+                system = 'Concurrent CP/M-86' if concurrent else 'CP/M-86'
+                print(f'{system} {adapter}: {modes} graphics modes passed', flush=True)

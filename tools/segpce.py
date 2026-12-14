@@ -9,7 +9,7 @@ import sys
 import time
 
 
-def run_probe(root, folder, concurrent=False):
+def run_probe(root, folder, concurrent=False, adapter='vga'):
     def run(*args):
         subprocess.run(args, cwd=root, check=True, timeout=30)
 
@@ -32,7 +32,7 @@ def run_probe(root, folder, concurrent=False):
     master, slave = pty.openpty()
     try:
         with subprocess.Popen([os.environ.get('PCE', 'pce-ibmpc'), '-c', 'pce.cfg',
-                               '-t', 'null', '-g', 'vga'], cwd=folder,
+                               '-t', 'null', '-g', adapter], cwd=folder,
                               stdin=slave, stdout=slave, stderr=slave) as machine:
             try:
                 def monitor(command=None):

@@ -326,6 +326,7 @@ Graphics modes depend on OS and adapter support; see [graphics.md](graphics.md).
 | `gfx_palette` | `void gfx_palette(int palette)` | Selects the CGA background or palette. |
 | `gfx_palette_entry` | `int gfx_palette_entry(int index, int color)` | Changes an EGA palette color. |
 | `gfx_dac_entry` | `int gfx_dac_entry(int index, int red, int green, int blue)` | Changes a VGA palette color. |
+| `gfx_scanline` | `int gfx_scanline(int x, int y, const unsigned char *pixels, int count)` | Copies a horizontal row of palette indices. |
 | `gfx_pixel` | `void gfx_pixel(int x, int y, int color)` | Draws a pixel. |
 | `gfx_text` | `void gfx_text(int col, int row, char *str, int color)` | Draws text at a character-grid position. A negative starting row or column draws nothing. |
 
@@ -337,6 +338,7 @@ Graphics modes depend on OS and adapter support; see [graphics.md](graphics.md).
 - `gfx_palette_entry`: index 0..15, color 0..63, modes `0x0D`..`0x12`.
 - `gfx_dac_entry`: index 0..255, RGB components 0..63, modes `0x11`..`0x13`.
 - Both palette-entry functions return 0, or -1 for invalid arguments/mode.
+- `gfx_scanline` copies one byte per pixel from a near buffer. It clips both edges, skipping the corresponding source bytes on the left. Zero length and fully clipped rows succeed. It returns -1 for a null pointer, negative count or inactive graphics and 0 otherwise. Only the low color bits are used. Bit 7 is data in mode 13h and never requests XOR. Mode 13h uses a linear block transfer. Modes 0Dh, 0Eh, 10h and 12h use four plane transfers with pixel writes at unaligned edges. Other modes use pixel writes.
 - `gfx_pixel`: ignores out-of-bounds coordinates; color bit 7 requests XOR except in mode `0x13`. In `MODE_HERCULES` bit 0 is the pixel.
 - `MODE_HERCULES`: 720x348, 90x43 text cells of 8x8. BIOS backend (BDOS 22h or >=60h): card driven directly after detection. Patched Concurrent XIOS: capability bit 4. Otherwise, or without a Hercules adapter, `gfx_mode` returns -1. Palette functions return -1.
 - `gfx_text`: Concurrent/DOS Plus cells have black backgrounds; 8x8 normally, 8x14 in `0x10`, 8x16 in `0x11`/`0x12`.

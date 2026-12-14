@@ -83,6 +83,12 @@ static int mode_height(mode)
     return 200;
 }
 
+/* Shared read-only state for optional raster modules. */
+const gfx_view_t *gfx_viewport(void)
+{
+    return &view;
+}
+
 /* A zero-sized viewport also covers startup before the first mode set. */
 void gfx_size(int *width, int *height)
 {
