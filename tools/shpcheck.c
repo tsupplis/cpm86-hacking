@@ -50,7 +50,16 @@ static int check(int mode)
 
 int main(void)
 {
-    int i, result;
+    int i, result, w, h;
+    int expected = GFX_CAP_EGA_200 | GFX_CAP_EGA_350 | GFX_CAP_VGA;
+
+    /* Both test guests use VGA. A probe must leave the viewport alone. */
+    result = gfx_color_caps();
+    gfx_size(&w, &h);
+    if (result != expected || w || h) {
+        printf("\nFAIL shapes capabilities %d viewport %d x %d\n", result, w, h);
+        return 1;
+    }
     for (i = 0; i < 4; ++i) {
         result = check(modes[i]);
         gfx_mode(MODE_TEXT);

@@ -321,6 +321,7 @@ Graphics modes depend on OS and adapter support; see [graphics.md](graphics.md).
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
+| `gfx_color_caps` | `int gfx_color_caps(void)` | Queries available EGA/VGA modes without changing the display. |
 | `gfx_mode` | `int gfx_mode(int mode)` | Selects a display mode. |
 | `gfx_palette` | `void gfx_palette(int palette)` | Selects the CGA background or palette. |
 | `gfx_palette_entry` | `int gfx_palette_entry(int index, int color)` | Changes an EGA palette color. |
@@ -330,6 +331,7 @@ Graphics modes depend on OS and adapter support; see [graphics.md](graphics.md).
 
 ### Usage notes
 
+- `gfx_color_caps()` returns a bit mask. Test `GFX_CAP_EGA_200` for modes 0Dh/0Eh, `GFX_CAP_EGA_350` for 16-color 10h and `GFX_CAP_VGA` for 11h through 13h. Zero means no confirmed EGA/VGA support. CGA and Hercules are outside this query. The BIOS path checks the active adapter and EGA memory. Concurrent systems use the XIOS capability query.
 - `gfx_mode`: returns 0 when requested, -1 if unsupported; hides/restores the status line around graphics.
 - `gfx_palette`: high byte selects background/intensity or palette operation, low byte its value.
 - `gfx_palette_entry`: index 0..15, color 0..63, modes `0x0D`..`0x12`.

@@ -4,6 +4,7 @@
  * (DOS Plus); console escape modes on Concurrent BDOS 31h..5Fh.
  */
 #include <stdio.h>
+#include <regs.h>
 #include <conio.h>
 #include <util.h>
 #include <gfx.h>
@@ -27,9 +28,6 @@ static const gfx_render_t *render;
 static int palette_reg = 0;
 
 /* Native XIOS capability bits returned by the selector-30 probe. */
-#define CAP_EGA_350     1
-#define CAP_EGA_200     2
-#define CAP_VGA         4
 #define CAP_HERCULES    16
 
 static int is_cga(mode)
@@ -50,14 +48,14 @@ static int native_cap(mode)
 {
     switch (mode) {
     case MODE_EGA_640X350:
-        return CAP_EGA_350;
+        return GFX_CAP_EGA_350;
     case MODE_EGA_320X200:
     case MODE_EGA_640X200:
-        return CAP_EGA_200;
+        return GFX_CAP_EGA_200;
     case MODE_VGA_640X480_MONO:
     case MODE_VGA_640X480:
     case MODE_VGA_320X200:
-        return CAP_VGA;
+        return GFX_CAP_VGA;
     case MODE_HERCULES:
         return CAP_HERCULES;
     }
@@ -115,6 +113,43 @@ static int enhanced_xios_version()
     int version = osver();
     return (version == 0x31 || version == 0x41) &&
            (ostype() & OSTYPE_MULTIUSER);
+}
+
+/* INT 10h is only available to BIOS clients. The display combination
+ * identifies the active adapter, while the EGA configuration call also
+ * distinguishes 64 KB cards from those able to drive 350-line color. */
+static int bios_color_caps(void)
+{
+    union REGS r;
+
+    r.x.ax = 0x1a00;
+    r.x.bx = 0;
+    int86(0x10, &r, &r);
+    if (r.h.al == 0x1a) {
+        if (r.h.bl == 7 || r.h.bl == 8)
+            return GFX_CAP_VGA | GFX_CAP_EGA_200 | GFX_CAP_EGA_350;
+        if (r.h.bl != 4)
+            return 0;
+    }
+    r.x.ax = 0x1200;
+    r.x.bx = 0xff10;
+    int86(0x10, &r, &r);
+    if (r.h.bh != 0 || r.h.bl > 3)
+        return 0;
+    return GFX_CAP_EGA_200 | (r.h.bl ? GFX_CAP_EGA_350 : 0);
+}
+
+/* Query before entering graphics. Keep the viewport, status line and
+ * console ownership untouched, including on unsupported XIOS releases. */
+int gfx_color_caps(void)
+{
+    int selected = select_backend();
+
+    if (selected == BACKEND_BIOS)
+        return bios_color_caps();
+    if (selected == BACKEND_KERNEL && enhanced_xios_version())
+        return gfx_ega_caps() & (GFX_CAP_EGA_350 | GFX_CAP_EGA_200 | GFX_CAP_VGA);
+    return 0;
 }
 
 static void kernel_palette(value)
@@ -260,10 +295,13 @@ int gfx_palette_entry(index, color)
     request[4] = index;
     request[5] = 3;
     request[7] = color;
-    cputc((char)27);
-    cputc((char)'!');
+    /* BDOS 2 expands 09h in either the index or the color. This packet
+     * only contains bytes below 40h, safe for direct BDOS 6 output.
+     * Leave the application's conout_direct setting unchanged. */
+    bdos(6, 27);
+    bdos(6, '!');
     for (i = 0; i < 8; i++)
-        cputc((char)request[i]);
+        bdos(6, request[i]);
     return 0;
 }
 

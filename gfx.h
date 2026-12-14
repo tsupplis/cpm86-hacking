@@ -20,6 +20,12 @@
 #define MODE_VGA_320X200        19      /* 0x13: 320x200, 256 colors */
 #define MODE_HERCULES           127     /* 0x7F: 720x348, monochrome */
 
+/* Non-destructive color-mode probe. The flags describe modes available
+ * through the active backend. Zero does not rule out CGA or Hercules. */
+#define GFX_CAP_EGA_350  1      /* 10h, 16 colors */
+#define GFX_CAP_EGA_200  2      /* 0Dh and 0Eh */
+#define GFX_CAP_VGA      4      /* 11h through 13h */
+
 /* Each pixel is a palette index. An optional 8-byte mask selects the
  * visible pixels (bit 7 is the left edge). A null mask draws all 64. */
 typedef struct gfx_tile {
@@ -50,6 +56,7 @@ typedef struct gfx_tile {
  * See GRAPHICS.md for adapter and OS restrictions.
  */
 #ifndef __STDC__
+int gfx_color_caps();
 void gfx_size();
 void gfx_line();
 void gfx_rect();
@@ -64,6 +71,7 @@ int gfx_dac_entry();
 void gfx_pixel();
 void gfx_text();
 #else
+int gfx_color_caps(void);
 void gfx_size(int *width, int *height);
 void gfx_line(int x0, int y0, int x1, int y1, int color);
 void gfx_rect(int x0, int y0, int x1, int y1, int color);
