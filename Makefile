@@ -196,8 +196,8 @@ more.cmd: more.o util.lib
 # lb.exe receives a DOS command tail. Keep each batch short and put
 # callers before their dependencies for the single-pass Aztec linker.
 # Each os*.asm module is one service, so a program links only what it calls.
-UTIL_C = shapes.o gfxscan.o gfx.o gfxdraw.o queue.o qcall.o cmdseg.o spawn.o util.o conio.o
-UTIL_IO = dirent.o dpb.o debug.o time.o subfile.o sub.o gfxrow.o gfxbios.o
+UTIL_C = shapes.o gfxline.o gfxscan.o gfx.o gfxdraw.o queue.o qcall.o cmdseg.o spawn.o util.o conio.o
+UTIL_IO = dirent.o dpb.o debug.o time.o subfile.o sub.o gfxrun.o gfxrow.o gfxbios.o
 UTIL_OS = osclock.o osmode.o oscli.o osproc.o ospcmode.o ossub.o
 UTIL_SYS = osccpdrv.o osdrive.o osdelay.o oskey.o osver.o osgate.o
 UTIL_OBJS = $(UTIL_C) $(UTIL_IO) $(UTIL_OS) $(UTIL_SYS)
@@ -213,7 +213,12 @@ util.lib: $(UTIL_OBJS) Makefile
 
 conio.o: conio.c conio.h util.h
 
-shapes.o: shapes.c gfx.h
+shapes.o: shapes.c gfxpriv.h gfx.h
+
+gfxline.o: gfxline.c gfxpriv.h gfx.h
+
+gfxrun.o: gfxrun.asm
+	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
 gfxscan.o: gfxscan.c gfxpriv.h gfx.h
 
@@ -419,7 +424,7 @@ check-shapes-pce: util.lib
 test: check-shapes check-sub-link
 check-shapes:
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
-	    cc -I. shapes.c tools/shpunit.c -o "$$tmp/shpunit" && "$$tmp/shpunit"
+	    cc -I. shapes.c gfxline.c tools/shpunit.c -o "$$tmp/shpunit" && "$$tmp/shpunit"
 
 # Link from the published archive alone, just as a downstream client does.
 .PHONY: check-sub-link

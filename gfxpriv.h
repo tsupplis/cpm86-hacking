@@ -12,6 +12,20 @@ typedef struct {
     void (*text)(const gfx_view_t *, int, int, char *, int);
 } gfx_render_t;
 
+/* A run of visible pixels of a line: count pixels from (x, y), one step
+ * along the major axis each (y if steep), and one step across whenever
+ * the remainder reaches major. rise <= major, remainder < major. The run
+ * ends early after room steps across, where it leaves the view. */
+typedef struct {
+    int x, y;
+    int steep;
+    int step, minor;        /* 1 or -1: along and across */
+    unsigned count;
+    int room;
+    unsigned remainder, rise, major;
+} gfx_run_t;
+
+void gfx_run(const gfx_run_t *run, int color);
 const gfx_view_t *gfx_viewport(void);
 const gfx_render_t *gfx_renderer(void);
 extern const gfx_render_t gfx_direct_render;

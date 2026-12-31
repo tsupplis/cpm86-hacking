@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "gfx.h"
+#include "gfxpriv.h"
 
 #define W 19
 #define H 13
@@ -12,6 +13,13 @@ static unsigned char actual[H][W], expected[H][W];
 static int active = 1;
 
 void gfx_size(int *w, int *h) { *w = active ? W : 0; *h = active ? H : 0; }
+/* A mode without a known page: gfx_run must draw through gfx_pixel. */
+const gfx_view_t *gfx_viewport(void)
+{
+    static gfx_view_t view = { MODE_TEXT, W, H };
+    return &view;
+}
+void gfx_run_plot(void *span) { (void)span; abort(); }
 void gfx_pixel(int x, int y, int c)
 {
     assert(active && x >= 0 && x < W && y >= 0 && y < H && c == 129);

@@ -1,5 +1,6 @@
 /* MIT license. Integer raster primitives for the active gfx viewport. */
 #include "gfx.h"
+#include "gfxpriv.h"
 
 static void swap(int *a, int *b)
 {
@@ -11,38 +12,33 @@ static void swap(int *a, int *b)
 /* y is already visible. Circle endpoints may extend beyond a signed int. */
 static void span(long left, long right, int y, int width, int color)
 {
-    int x;
+    gfx_run_t run;
+
     if (left < 0) left = 0;
     if (right >= width) right = width - 1;
     if (left > right) return;
-    for (x = (int)left; x <= (int)right; ++x)
-        gfx_pixel(x, y, color);
+    run.x = (int)left;
+    run.y = y;
+    run.steep = 0;
+    run.step = run.minor = 1;
+    run.count = (unsigned)(right - left) + 1;
+    run.room = 0;
+    run.remainder = run.rise = 0;
+    run.major = 1;
+    gfx_run(&run, color);
 }
 
 void gfx_line(int x0, int y0, int x1, int y1, int color)
 {
-    int w, h, steep, step, first, last, i, minor, err;
+    int w, h, steep, first, last;
     long dx = (long)x1 - x0, dy = (long)y1 - y0;
-    long major, rise, skip, position, remainder;
+    long major, rise, position, remainder;
     unsigned long phase;
+    gfx_run_t run;
 
     gfx_size(&w, &h);
     if (!w || (x0 < 0 && x1 < 0) || (x0 >= w && x1 >= w) ||
         (y0 < 0 && y1 < 0) || (y0 >= h && y1 >= h)) return;
-    /* The common unclipped path fits comfortably in 16-bit registers. */
-    if (x0 >= 0 && x0 < w && x1 >= 0 && x1 < w &&
-        y0 >= 0 && y0 < h && y1 >= 0 && y1 < h) {
-        int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
-        int sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
-        err = ax - ay;
-        for (;;) {
-            gfx_pixel(x0, y0, color);
-            if (x0 == x1 && y0 == y1) return;
-            i = err * 2;
-            if (i > -ay) { err -= ay; x0 += sx; }
-            if (i < ax) { err += ax; y0 += sy; }
-        }
-    }
 
     /* Skip directly to the first visible major-axis coordinate. Keeping the
      * rounding phase gives exactly the pixels of the unclipped Bresenham
@@ -53,23 +49,30 @@ void gfx_line(int x0, int y0, int x1, int y1, int color)
     if (steep) { swap(&x0, &y0); swap(&x1, &y1); swap(&w, &h); }
     major = steep ? dy : dx;
     rise = steep ? dx : dy;
-    step = x1 >= x0 ? 1 : -1;
-    minor = y1 >= y0 ? 1 : -1;
+    if (!major) major = 1;      /* a single point */
+    run.step = x1 >= x0 ? 1 : -1;
+    run.minor = y1 >= y0 ? 1 : -1;
     first = x0 < 0 ? 0 : (x0 >= w ? w - 1 : x0);
     last = x1 < 0 ? 0 : (x1 >= w ? w - 1 : x1);
-    skip = ((long)first - x0) * step;
-    phase = (unsigned long)skip * rise + (major - 1) / 2;
-    position = y0 + minor * (long)(phase / major);
+    phase = (unsigned long)(((long)first - x0) * run.step) * rise + (major - 1) / 2;
+    position = y0 + run.minor * (long)(phase / major);
     remainder = phase % major;
-    for (i = first;; i += step) {
-        if (position >= 0 && position < h) {
-            if (steep) gfx_pixel((int)position, i, color);
-            else gfx_pixel(i, (int)position, color);
-        }
-        if (i == last) break;
+    run.count = (last - first) * run.step + 1;
+    /* Walk to where the line enters the view across the minor axis. */
+    while (position < 0 || position >= h) {
+        if (!--run.count) return;
+        first += run.step;
         remainder += rise;
-        if (remainder >= major) { remainder -= major; position += minor; }
+        if (remainder >= major) { remainder -= major; position += run.minor; }
     }
+    run.room = run.minor > 0 ? h - 1 - (int)position : (int)position;
+    run.steep = steep;
+    run.x = steep ? (int)position : first;
+    run.y = steep ? first : (int)position;
+    run.remainder = (unsigned)remainder;
+    run.rise = (unsigned)rise;
+    run.major = (unsigned)major;
+    gfx_run(&run, color);
 }
 
 static void rectangle(int x0, int y0, int x1, int y1, int color, int filled)

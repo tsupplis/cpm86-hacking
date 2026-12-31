@@ -1,9 +1,11 @@
 /* Native regression: read displayed pixels independently through INT 10h. */
 #include <stdio.h>
+#include <x86.h>
 #include "gfx.h"
 
 extern int gfx_bios_read();
 static int modes[] = {4, 6, 13, 14, 16, 18, 19};
+static int line_modes[] = {15, 17, MODE_HERCULES};
 static int caps;
 
 /* Independent BIOS reads cover the high half of the VGA page, all
@@ -39,6 +41,98 @@ static int check_row(int mode, int width, int height)
     /* A register or map mask left behind by a transfer breaks later writes. */
     gfx_pixel(32, y, mask);
     if (gfx_bios_read(32, y) != mask) return 14;
+    return 0;
+}
+
+/* The textbook line, pixel by pixel. gfx_line must draw the same pixels. */
+static void slow_line(int x, int y, int a, int b, int color)
+{
+    int dx = a > x ? a - x : x - a, dy = b > y ? b - y : y - b;
+    int sx = a < x ? -1 : 1, sy = b < y ? -1 : 1, err = dx - dy, twice;
+
+    for (;;) {
+        gfx_pixel(x, y, color);
+        if (x == a && y == b) return;
+        twice = 2 * err;
+        if (twice > -dy) { err -= dy; x += sx; }
+        if (twice < dx) { err += dx; y += sy; }
+    }
+}
+
+/* Every direction and slope, every pixel position in a byte, lines that
+ * cross each edge, a point and a filled row. */
+static void draw_lines(int w, int h, int color,
+                       void (*line)(int, int, int, int, int))
+{
+    static int reach[][2] = {
+        {63, 0}, {0, 47}, {63, 47}, {63, 13}, {13, 47}, {40, 40}, {5, 1},
+        {1, 5}, {0, 0}
+    };
+    int i;
+
+    for (i = 0; i < 9; ++i) {
+        line(i, 2, i + reach[i][0], 2 + reach[i][1], color);
+        line(70 + reach[i][0], 60 + reach[i][1], 70, 60, color);
+        line(i + 150 + reach[i][0], 4, i + 150, 4 + reach[i][1], color);
+        line(90, 112 + reach[i][1], 90 + reach[i][0], 112 + i, color);
+    }
+    line(-20, 10, 30, -15, color);
+    line(w - 30, h - 10, w + 25, h + 12, color);
+    line(w - 10, -5, w + 5, 20, color);
+    line(-5, h - 20, 10, h + 5, color);
+    line(w + 100, h + 50, -200, -100, color);
+    line(w / 2, -3, w / 2, h + 3, color);
+    line(-3, h / 2, w + 3, h / 2, color);
+}
+
+/* Read the whole page, apart from the drawing routines. Plane 0 stands for
+ * the planar modes, so their test colours have bit 0 set. */
+static int blank(int mode, int w, int h)
+{
+    unsigned segment = mode == MODE_HERCULES ? 0xb000 :
+                       mode == 4 || mode == 6 ? 0xb800 : 0xa000;
+    unsigned size = mode == MODE_HERCULES ? 32768U : mode == 19 ? 64000U :
+                    mode == 4 || mode == 6 ? 16384 : (unsigned)(w >> 3) * h;
+    unsigned at;
+
+    for (at = 0; at < size; ++at)
+        if (peekb(at, segment)) return 0;
+    return 1;
+}
+
+static int check_lines(int mode)
+{
+    int w, h, y, color = mode == 19 ? 193 : mode == 4 ? 3 : mode >= 13 &&
+                      mode != 15 && mode != 17 && mode != MODE_HERCULES ? 11 : 1;
+
+    if (gfx_mode(mode)) return 20;
+    gfx_size(&w, &h);
+    if (!blank(mode, w, h)) return 21;
+    draw_lines(w, h, color, gfx_line);
+    if (blank(mode, w, h)) return 22;
+    draw_lines(w, h, 0, slow_line);         /* nothing beyond the textbook */
+    if (!blank(mode, w, h)) return 23;
+    draw_lines(w, h, color, slow_line);
+    draw_lines(w, h, 0, gfx_line);          /* nothing missing */
+    if (!blank(mode, w, h)) return 24;
+    gfx_fill_rect(9, 9, 300, 40, color);
+    gfx_fill_circle(100, 100, 30, color);
+    for (y = 9; y <= 40; ++y)
+        slow_line(9, y, 300, y, 0);
+    gfx_fill_circle(100, 100, 30, 0);
+    if (!blank(mode, w, h)) return 25;
+    if (mode == 19) return 0;
+    draw_lines(w, h, color | 128, gfx_line);        /* XOR */
+    if (blank(mode, w, h)) return 26;
+    draw_lines(w, h, color | 128, slow_line);
+    if (!blank(mode, w, h)) return 27;
+    if (mode == 4) {                        /* both bits of a pixel */
+        gfx_line(3, 3, 60, 40, 2);
+        if (gfx_bios_read(3, 3) != 2 || gfx_bios_read(60, 40) != 2) return 28;
+    } else if (color == 11) {
+        gfx_line(3, 3, 60, 40, 6);
+        if (gfx_bios_read(3, 3) != 6 || gfx_bios_read(60, 40) != 6) return 28;
+    }
     return 0;
 }
 
@@ -90,6 +184,7 @@ int main(void)
     int i, result, w, h;
     int count = 0;
     unsigned char pixel = 1;
+    int color_crt = peekw(0x63, 0x40) == 0x3d4;     /* BIOS: CRT controller */
 
     caps = gfx_color_caps();
     gfx_size(&w, &h);
@@ -98,14 +193,28 @@ int main(void)
         return 1;
     }
     for (i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+        if (modes[i] < 13 && !color_crt) continue;
         if (modes[i] >= 18 && !(caps & GFX_CAP_VGA)) continue;
         if (modes[i] == 16 && !(caps & GFX_CAP_EGA_350)) continue;
         if ((modes[i] == 13 || modes[i] == 14) && !(caps & GFX_CAP_EGA_200))
             continue;
         result = check(modes[i]);
+        if (!result) result = check_lines(modes[i]);
         gfx_mode(MODE_TEXT);
         if (result) {
             printf("\nFAIL shapes mode %d check %d\n", modes[i], result);
+            return 1;
+        }
+        ++count;
+    }
+    /* Modes without BIOS pixel reads: lines and fills only. A system that
+     * refuses one of them does not offer it. */
+    for (i = 0; i < sizeof(line_modes) / sizeof(line_modes[0]); ++i) {
+        if (gfx_mode(line_modes[i])) continue;
+        result = check_lines(line_modes[i]);
+        gfx_mode(MODE_TEXT);
+        if (result) {
+            printf("\nFAIL shapes mode %d check %d\n", line_modes[i], result);
             return 1;
         }
         ++count;
