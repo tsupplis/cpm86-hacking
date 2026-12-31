@@ -13,6 +13,7 @@ typedef struct {
 } gfx_render_t;
 
 const gfx_view_t *gfx_viewport(void);
+const gfx_render_t *gfx_renderer(void);
 extern const gfx_render_t gfx_direct_render;
 extern const gfx_render_t gfx_bios_render;
 #endif

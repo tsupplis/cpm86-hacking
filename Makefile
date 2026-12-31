@@ -195,13 +195,20 @@ more.cmd: more.o util.lib
 
 # lb.exe receives a DOS command tail. Keep each batch short and put
 # callers before their dependencies for the single-pass Aztec linker.
-UTIL_FIRST = shapes.o gfxscan.o gfx.o gfxdraw.o queue.o qcall.o cmdseg.o spawn.o util.o conio.o
-UTIL_LAST = dirent.o dpb.o debug.o time.o os.o gfxrow.o gfxbios.o subfile.o sub.o
+# Each os*.asm module is one service, so a program links only what it calls.
+UTIL_C = shapes.o gfxscan.o gfx.o gfxdraw.o queue.o qcall.o cmdseg.o spawn.o util.o conio.o
+UTIL_IO = dirent.o dpb.o debug.o time.o subfile.o sub.o gfxrow.o gfxbios.o
+UTIL_OS = osclock.o osmode.o oscli.o osproc.o ospcmode.o ossub.o
+UTIL_SYS = osccpdrv.o osdrive.o osdelay.o oskey.o osver.o osgate.o
+UTIL_OBJS = $(UTIL_C) $(UTIL_IO) $(UTIL_OS) $(UTIL_SYS)
 
-util.lib: $(UTIL_FIRST) $(UTIL_LAST) Makefile
+util.lib: $(UTIL_OBJS) Makefile
 	@set -e; work=$$(mktemp -d ./.lib.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
-	cp $(UTIL_FIRST) $(UTIL_LAST) "$$work"; \
-	(cd "$$work" && $(AR) util.lib $(UTIL_FIRST) && $(AR) util.lib -a $(basename $(lastword $(UTIL_FIRST))) $(UTIL_LAST)); \
+	cp $(UTIL_OBJS) "$$work"; \
+	(cd "$$work" && $(AR) util.lib $(UTIL_C) && \
+	$(AR) util.lib -a $(basename $(lastword $(UTIL_C))) $(UTIL_IO) && \
+	$(AR) util.lib -a $(basename $(lastword $(UTIL_IO))) $(UTIL_OS) && \
+	$(AR) util.lib -a $(basename $(lastword $(UTIL_OS))) $(UTIL_SYS)); \
 	mv "$$work/util.lib" $@
 
 conio.o: conio.c conio.h util.h
@@ -221,7 +228,7 @@ gfx.o: gfx.c gfx.h gfxpriv.h util.h conio.h
 gfxbios.o: gfx.asm
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
-os.o: os.asm
+$(UTIL_OS) $(UTIL_SYS): %.o: %.asm
 	$(CC) $(CPM86_CFLAGS) -c -o $@ $<
 
 zpdump.cmd: zpdump.o

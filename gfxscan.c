@@ -1,19 +1,56 @@
-/* MIT license. Copy a row of palette indices into the active page.
- * Keep the packing buffer and both transfer routines out of applications
- * that link only the pixel, tile or shape interfaces. */
+/* MIT license. Copy rows and tiles of palette indices into the active page.
+ * Keep the packing buffer and the transfer routines out of applications
+ * that link only the pixel or shape interfaces. */
 #include "gfx.h"
 #include "gfxpriv.h"
 
 extern void gfx_vga_row(unsigned offset, const unsigned char *src, int count);
+extern void gfx_cga_row(unsigned offset, const unsigned char *src, int groups);
+extern void gfx_cga4_row(unsigned offset, const unsigned char *src, int groups);
 extern void gfx_ega_row(unsigned offset, const unsigned char *src, int groups,
                         unsigned char *planes);
+
+extern void gfx_cga_byte(int offset, int mask, int bits, int op);
+
+/* Both CGA layouts pack 1 << shift pixels per byte, the first in the top
+ * bits. Partial bytes at the edges take one masked write each. */
+static void cga_scanline(int x, int y, const unsigned char *pixels, int count, int shift)
+{
+    int depth = 8 >> shift, last = (1 << shift) - 1, ink = (1 << depth) - 1;
+    int groups, mask, bits;
+    /* Odd lines are in the second 8 KB bank. */
+    unsigned offset = (unsigned)(y >> 1) * 80 + ((y & 1) ? 8192 : 0) + (x >> shift);
+
+    x &= last;
+    while (count) {
+        if (!x && count > last) {
+            groups = count >> shift;
+            if (depth == 1)
+                gfx_cga_row(offset, pixels, groups);
+            else
+                gfx_cga4_row(offset, pixels, groups);
+            offset += groups;
+            pixels += groups << shift;
+            count &= last;
+            continue;
+        }
+        mask = bits = 0;
+        do {
+            mask = (mask << depth) | ink;
+            bits = (bits << depth) | (*pixels++ & ink);
+            ++x;
+        } while (--count && x <= last);
+        x = (last + 1 - x) * depth;
+        gfx_cga_byte(offset++, mask << x, bits << x, GFX_COPY);
+        x = 0;
+    }
+}
 
 int gfx_scanline(int x, int y, const unsigned char *pixels, int count)
 {
     static unsigned char planes[4 * 80];
     const gfx_view_t *v = gfx_viewport();
     int groups, mask;
-    unsigned offset;
 
     if (!pixels || count < 0 || !v->width)
         return -1;
@@ -34,35 +71,58 @@ int gfx_scanline(int x, int y, const unsigned char *pixels, int count)
         return 0;
     }
 
-    /* Only the four-plane color modes share this memory layout. Short
-     * edges use the normal pixel path, with bit 7 stripped to avoid XOR. */
-    mask = 15;
+    mask = 1;
     switch (v->mode) {
+    case MODE_CGA_320X200:
+        cga_scanline(x, y, pixels, count, 2);
+        return 0;
+    case MODE_CGA_640X200:
+        cga_scanline(x, y, pixels, count, 3);
+        return 0;
     case MODE_EGA_320X200:
     case MODE_EGA_640X200:
     case MODE_EGA_640X350:
     case MODE_VGA_640X480:
+        /* Eight adjacent pixels share one byte of each plane. Short edges use
+         * the normal pixel path, with bit 7 stripped to avoid XOR. */
+        mask = 15;
         while (count && (x & 7)) {
             gfx_pixel(x++, y, *pixels++ & mask);
             --count;
         }
         groups = count >> 3;
         if (groups) {
-            offset = (unsigned)y * (v->width >> 3) + (x >> 3);
-            gfx_ega_row(offset, pixels, groups, planes);
+            gfx_ega_row((unsigned)y * (v->width >> 3) + (x >> 3), pixels, groups, planes);
             pixels += groups * 8;
             x += groups * 8;
             count &= 7;
         }
-        break;
-    case MODE_CGA_320X200:
-        mask = 3;
-        break;
-    default:
-        mask = 1;
-        break;
     }
     while (count--)
         gfx_pixel(x++, y, *pixels++ & mask);
+    return 0;
+}
+
+/* Clip the origin before adding offsets: int is only 16 bits on target.
+ * A clear mask bit skips the write even when the source colour is zero. */
+int gfx_tile_draw(int x, int y, const gfx_tile_t *tile, int op)
+{
+    const gfx_view_t *v = gfx_viewport();
+    const gfx_render_t *render = gfx_renderer();
+    int row, col;
+
+    if (!v->width || !render || !tile || op < GFX_COPY || op > GFX_XOR)
+        return -1;
+    if (x <= -8 || y <= -8 || x >= v->width || y >= v->height)
+        return 0;
+    for (row = y < 0 ? -y : 0; row < 8 && y + row < v->height; ++row) {
+        if (op == GFX_COPY && !tile->mask) {
+            gfx_scanline(x, y + row, tile->pixels[row], 8);
+            continue;
+        }
+        for (col = x < 0 ? -x : 0; col < 8 && x + col < v->width; ++col)
+            if (!tile->mask || (tile->mask[row] & (0x80 >> col)))
+                render->pixel(v, x + col, y + row, tile->pixels[row][col], op);
+    }
     return 0;
 }

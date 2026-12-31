@@ -138,7 +138,7 @@ char *malloc();
                                         only saves, rstusr restores (one level)
     bdos(fn, dx)                     -- generic BDOS call, returns AX & 0xFF
 
-  New in util.lib (os.asm), all version-checked via BDOS fn 12:
+  New in util.lib (os*.asm), all version-checked via BDOS fn 12:
     getftime(fcb)         fn 102  version >= 30h; returns 0..3 ok, 0xFF fail/unsupported.
                                   Stamps land in the FCB: +18h create/access,
                                   +1Ch update, +0Ch password mode.

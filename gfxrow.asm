@@ -32,6 +32,82 @@ vga_done:
             ret
 gfx_vga_row_ endp
 
+; gfx_cga_row(offset, src, groups): mode 06h holds eight pixels per byte with
+; the first in bit 7. Eight rotates replace every bit of the accumulator.
+            public gfx_cga_row_
+gfx_cga_row_ proc near
+            push bp
+            mov bp,sp
+            push es
+            push si
+            push di
+            push bx
+            push cx
+            mov ax,0B800h
+            mov es,ax
+            mov di,4[bp]
+            mov si,6[bp]
+            mov cx,8[bp]
+            cld
+cga_group:
+            mov ah,8
+cga_index:
+            lodsb
+            shr al,1
+            rcl bl,1
+            dec ah
+            jnz cga_index
+            mov al,bl
+            stosb
+            loop cga_group
+            pop cx
+            pop bx
+            pop di
+            pop si
+            pop es
+            pop bp
+            ret
+gfx_cga_row_ endp
+
+; gfx_cga4_row(offset, src, groups): mode 04h holds four 2-bit pixels per
+; byte with the first in bits 7-6. Four shifts by two replace the accumulator.
+            public gfx_cga4_row_
+gfx_cga4_row_ proc near
+            push bp
+            mov bp,sp
+            push es
+            push si
+            push di
+            push bx
+            push cx
+            mov ax,0B800h
+            mov es,ax
+            mov di,4[bp]
+            mov si,6[bp]
+            mov cx,8[bp]
+            cld
+cga4_group:
+            mov ah,4
+cga4_index:
+            lodsb
+            and al,3
+            shl bl,1
+            shl bl,1
+            or bl,al
+            dec ah
+            jnz cga4_index
+            mov al,bl
+            stosb
+            loop cga4_group
+            pop cx
+            pop bx
+            pop di
+            pop si
+            pop es
+            pop bp
+            ret
+gfx_cga4_row_ endp
+
 ; gfx_ega_row(offset, src, groups, planes): transpose groups of eight
 ; indices into four consecutive rows at a fixed 80-byte pitch. The first
 ; pixel lands in bit 7. Eight shifts replace every bit of each accumulator.

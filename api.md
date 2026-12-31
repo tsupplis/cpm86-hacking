@@ -338,7 +338,7 @@ Graphics modes depend on OS and adapter support; see [graphics.md](graphics.md).
 - `gfx_palette_entry`: index 0..15, color 0..63, modes `0x0D`..`0x12`.
 - `gfx_dac_entry`: index 0..255, RGB components 0..63, modes `0x11`..`0x13`.
 - Both palette-entry functions return 0, or -1 for invalid arguments/mode.
-- `gfx_scanline` copies one byte per pixel from a near buffer. It clips both edges, skipping the corresponding source bytes on the left. Zero length and fully clipped rows succeed. It returns -1 for a null pointer, negative count or inactive graphics and 0 otherwise. Only the low color bits are used. Bit 7 is data in mode 13h and never requests XOR. Mode 13h uses a linear block transfer. Modes 0Dh, 0Eh, 10h and 12h use four plane transfers with pixel writes at unaligned edges. Other modes use pixel writes.
+- `gfx_scanline` copies one byte per pixel from a near buffer. It clips both edges, skipping the corresponding source bytes on the left. Zero length and fully clipped rows succeed. It returns -1 for a null pointer, negative count or inactive graphics and 0 otherwise. Only the low color bits are used. Bit 7 is data in mode 13h and never requests XOR. Mode 13h uses a linear block transfer. Modes 04h and 06h pack four and eight pixels per byte and modes 0Dh, 0Eh, 10h and 12h use four plane transfers, with masked writes at unaligned CGA edges and pixel writes at the others. Other modes use pixel writes.
 - `gfx_pixel`: ignores out-of-bounds coordinates; color bit 7 requests XOR except in mode `0x13`. In `MODE_HERCULES` bit 0 is the pixel.
 - `MODE_HERCULES`: 720x348, 90x43 text cells of 8x8. BIOS backend (BDOS 22h or >=60h): card driven directly after detection. Patched Concurrent XIOS: capability bit 4. Otherwise, or without a Hercules adapter, `gfx_mode` returns -1. Palette functions return -1.
 - `gfx_text`: Concurrent/DOS Plus cells have black backgrounds; 8x8 normally, 8x14 in `0x10`, 8x16 in `0x11`/`0x12`.
@@ -391,6 +391,9 @@ bit 7 requests XOR. Each primitive touches each of its pixels once.
 the active mode. A null mask draws every pixel; otherwise supply eight row
 bytes, most significant bit on the left. A cleared bit leaves the destination
 untouched, so index zero can represent opaque black.
+
+An unmasked `GFX_COPY` tile uses the row transfers of `gfx_scanline`, so it is
+much faster than a masked or combined tile.
 
 `GFX_COPY` replaces the destination index, `GFX_OR` sets its source bits,
 and `GFX_XOR` toggles them. In VGA mode 13h all eight bits participate.
@@ -648,7 +651,7 @@ executes `STI; HLT` between checks, and compares elapsed ticks with the requeste
 count. It saves/restores the registers it uses and the caller's flags. Other
 interrupts can wake HLT; elapsed timer ticks, not wakeups, determine completion.
 
-The existing C `delay(unsigned ticks)` in `os.asm` is **not milliseconds**:
+The existing C `delay(unsigned ticks)` in `osdelay.asm` is **not milliseconds**:
 on CP/M-86 1.1 it polls the BIOS timer; on later versions its current backend
 uses BDOS 141 with three scheduler ticks per requested tick. This experiment
 does not change that API, the Turbo runtime, or Ladder.

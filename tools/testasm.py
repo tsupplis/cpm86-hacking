@@ -7,7 +7,8 @@ import tempfile
 from testclock import EXIT, ROOT, execute
 
 
-def routine(source, name):
+def routine(module, name):
+    source = (ROOT / module).read_text()
     match = re.search(
         rf"(?ms)^{name}\s+proc\s+near\s*\n(.*?)^{name}\s+endp", source
     )
@@ -17,8 +18,8 @@ def routine(source, name):
     return name + ":\n" + text.replace("offset ", "")
 
 
-def keyboard(folder, source):
-    body = routine(source, "ver_mpm") + routine(source, "bioskey_")
+def keyboard(folder):
+    body = routine("osgate.asm", "ver_mpm") + routine("oskey.asm", "bioskey_")
     for version in (0x22, 0x1041, 0x1430, 0x1431, 0x1432, 0x1441, 0x0130):
         unsupported = bool((version >> 8) & 5)
         execute(folder, f"""
@@ -82,8 +83,8 @@ bios_calls db 0
     print("PASS: BIOS keyboard routing on seven OS types/versions and register preservation")
 
 
-def chain(folder, source):
-    body = routine(source, "p_chain_")
+def chain(folder):
+    body = routine("ossub.asm", "p_chain_")
     for submode in (0, 1):
         execute(folder, f"""
  mov dx,bdos
@@ -166,11 +167,10 @@ chainbuf times 128 db 0
 
 
 def check():
-    source = (ROOT / "os.asm").read_text()
     with tempfile.TemporaryDirectory(prefix="asm-test-") as td:
         folder = Path(td)
-        keyboard(folder, source)
-        chain(folder, source)
+        keyboard(folder)
+        chain(folder)
 
 
 if __name__ == "__main__":

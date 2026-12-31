@@ -348,28 +348,9 @@ void gfx_pixel(x, y, color)
                  (color & 0x80) ? GFX_XOR : GFX_COPY);
 }
 
-/* Clip the origin before adding offsets: int is only 16 bits on target.
- * A clear mask bit skips the write even when the source colour is zero. */
-int gfx_tile_draw(int x, int y, const gfx_tile_t *tile, int op)
+const gfx_render_t *gfx_renderer(void)
 {
-    int width, height, row, col, color;
-
-    if (!backend || view.mode == MODE_TEXT || !tile ||
-        op < GFX_COPY || op > GFX_XOR)
-        return -1;
-    width = view.width;
-    height = view.height;
-    if (x <= -8 || y <= -8 || x >= width || y >= height)
-        return 0;
-    for (row = y < 0 ? -y : 0; row < 8 && y + row < height; ++row) {
-        for (col = x < 0 ? -x : 0; col < 8 && x + col < width; ++col) {
-            if (tile->mask && !(tile->mask[row] & (0x80 >> col)))
-                continue;
-            color = tile->pixels[row][col];
-            render->pixel(&view, x + col, y + row, color, op);
-        }
-    }
-    return 0;
+    return render;
 }
 
 void gfx_text(int col, int row, char *str, int color)
