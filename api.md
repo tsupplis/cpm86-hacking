@@ -372,7 +372,7 @@ pixels from the top left. The following void functions clip to this viewport.
 
 | Function | Pixels drawn |
 | --- | --- |
-| `gfx_line(x0, y0, x1, y1, color)` | Bresenham line including both endpoints. Clipping preserves the original raster. |
+| `gfx_line(x0, y0, x1, y1, color)` | Bresenham line including both endpoints. Clipping preserves the original raster. Written straight into the page in every mode, as are the rows of the filled shapes. |
 | `gfx_rect(x0, y0, x1, y1, color)` | Outline between opposite corners, supplied in either order. |
 | `gfx_fill_rect(x0, y0, x1, y1, color)` | Solid rectangle including all four edges. |
 | `gfx_circle(cx, cy, radius, color)` | Disk pixels with an immediately adjacent horizontal or vertical neighbour outside the disk. |

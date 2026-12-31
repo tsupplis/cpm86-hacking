@@ -19,7 +19,7 @@ const gfx_view_t *gfx_viewport(void)
     static gfx_view_t view = { MODE_TEXT, W, H };
     return &view;
 }
-void gfx_run_plot(void *span) { (void)span; abort(); }
+void gfx_run_plot(gfx_span_t *span) { (void)span; abort(); }
 void gfx_pixel(int x, int y, int c)
 {
     assert(active && x >= 0 && x < W && y >= 0 && y < H && c == 129);

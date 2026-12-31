@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as tmp:
     for concurrent in (False, True):
         # Check the result against the configured adapter, independently
         # of the guest's choice of modes. A missed probe cannot skip a test.
-        # Mode 0Fh exists on the BIOS systems only, 11h wherever VGA does.
+        # Mode 0Fh is checked on the EGA of the BIOS systems, 11h on every VGA.
         bios = 0 if concurrent else 1
         for adapter, caps, modes in [('cga', 0, 2), ('ega', 3, 5 + bios),
-                                     ('vga', 7, 8 + bios), ('hgc', 0, 1)]:
+                                     ('vga', 7, 8), ('hgc', 0, 1)]:
             with tempfile.TemporaryDirectory() as guest:
                 folder = Path(guest)
                 shutil.copy(build / 'probe.cmd', folder)

@@ -52,7 +52,9 @@ def run_probe(root, folder, concurrent=False, adapter='vga'):
                 def until(pattern):
                     for _ in range(400):
                         monitor('c 100000')
-                        monitor('save screen.bin bin b800:0 fa0')
+                        # Monochrome adapters keep their text at B000.
+                        segment = 'b000' if adapter in ('mda', 'hgc') else 'b800'
+                        monitor(f'save screen.bin bin {segment}:0 fa0')
                         chars = (folder / 'screen.bin').read_bytes()[::2].decode('cp437')
                         screen = '\n'.join(chars[i:i+80].rstrip() for i in range(0, 2000, 80))
                         if re.search(pattern, screen, re.M):

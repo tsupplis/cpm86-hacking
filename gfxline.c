@@ -3,24 +3,6 @@
 #include "gfx.h"
 #include "gfxpriv.h"
 
-/* The block of gfx_run_plot. gfxrun.asm reads the fields by position. */
-typedef struct {
-    unsigned segment, offset;
-    unsigned mask;          /* of the first pixel in its byte */
-    unsigned value;         /* the colour, in every pixel of a packed byte */
-    unsigned count, remainder, rise, turn;
-    int room;
-    unsigned plot, along, across;
-    unsigned stride;
-} gfx_span_t;
-
-extern void gfx_run_plot(gfx_span_t *span);
-
-/* Routine numbers of gfxrun.asm. A step backwards is the step plus one. */
-enum { PLOT_BYTE, PLOT_PACKED, PLOT_PACKED_XOR, PLOT_PLANAR, PLOT_PLANAR_XOR };
-enum { STEP_BYTE = 0, STEP_BIT = 2, STEP_PAIR = 4, STEP_LINEAR = 6,
-       STEP_CGA = 8, STEP_HGC = 10 };
-
 /* One bit per pixel, the first in bit 7. */
 static void one_bit(gfx_span_t *s, int x, int color)
 {

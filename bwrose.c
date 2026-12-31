@@ -54,6 +54,10 @@ void draw_line(int x0, int y0, int x1, int y1, int pattern)
     int err, e2;
     int step = 0;
 
+    if (pattern == 0xFF) {      /* solid: the library draws it much faster */
+        gfx_line(x0, y0, x1, y1, COLOR_ON);
+        return;
+    }
     if (dx < 0) dx = -dx;
     if (dy < 0) dy = -dy;
     err = dx - dy;

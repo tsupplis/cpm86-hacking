@@ -420,8 +420,13 @@ check-seg-pce:
 check-shapes-pce: util.lib
 	python3 tools/testshp.py
 
+# The line loop of gfxrun.asm against the textbook line, without an adapter.
+.PHONY: check-run
+check-run:
+	python3 tools/testrun.py
+
 .PHONY: check-shapes
-test: check-shapes check-sub-link
+test: check-shapes check-run check-sub-link
 check-shapes:
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 	    cc -I. shapes.c gfxline.c tools/shpunit.c -o "$$tmp/shpunit" && "$$tmp/shpunit"

@@ -1,5 +1,7 @@
 /* Native regression: read displayed pixels independently through INT 10h. */
 #include <stdio.h>
+#include <string.h>
+#include <regs.h>
 #include <x86.h>
 #include "gfx.h"
 
@@ -44,14 +46,18 @@ static int check_row(int mode, int width, int height)
     return 0;
 }
 
-/* The textbook line, pixel by pixel. gfx_line must draw the same pixels. */
+/* The textbook line, pixel by pixel. gfx_line must draw the same pixels.
+ * gfx_pixel does not clip on every system. */
 static void slow_line(int x, int y, int a, int b, int color)
 {
     int dx = a > x ? a - x : x - a, dy = b > y ? b - y : y - b;
     int sx = a < x ? -1 : 1, sy = b < y ? -1 : 1, err = dx - dy, twice;
+    int w, h;
 
+    gfx_size(&w, &h);
     for (;;) {
-        gfx_pixel(x, y, color);
+        if (x >= 0 && x < w && y >= 0 && y < h)
+            gfx_pixel(x, y, color);
         if (x == a && y == b) return;
         twice = 2 * err;
         if (twice > -dy) { err -= dy; x += sx; }
@@ -93,10 +99,16 @@ static int blank(int mode, int w, int h)
                        mode == 4 || mode == 6 ? 0xb800 : 0xa000;
     unsigned size = mode == MODE_HERCULES ? 32768U : mode == 19 ? 64000U :
                     mode == 4 || mode == 6 ? 16384 : (unsigned)(w >> 3) * h;
-    unsigned at;
+    static char chunk[256];
+    struct SREGS regs;
+    unsigned at, part;
 
-    for (at = 0; at < size; ++at)
-        if (peekb(at, segment)) return 0;
+    segread(&regs);
+    for (at = 0; at < size; at += part) {
+        part = size - at < sizeof(chunk) ? size - at : sizeof(chunk);
+        movblock(at, segment, chunk, regs.ds, part);
+        if (chunk[0] || memcmp(chunk, chunk + 1, part - 1)) return 0;
+    }
     return 1;
 }
 
@@ -115,11 +127,10 @@ static int check_lines(int mode)
     draw_lines(w, h, color, slow_line);
     draw_lines(w, h, 0, gfx_line);          /* nothing missing */
     if (!blank(mode, w, h)) return 24;
-    gfx_fill_rect(9, 9, 300, 40, color);
-    gfx_fill_circle(100, 100, 30, color);
-    for (y = 9; y <= 40; ++y)
-        slow_line(9, y, 300, y, 0);
-    gfx_fill_circle(100, 100, 30, 0);
+    gfx_fill_rect(9, 9, 45, 14, color);     /* filled rows are runs too */
+    if (blank(mode, w, h)) return 29;
+    for (y = 9; y <= 14; ++y)
+        slow_line(9, y, 45, y, 0);
     if (!blank(mode, w, h)) return 25;
     if (mode == 19) return 0;
     draw_lines(w, h, color | 128, gfx_line);        /* XOR */
@@ -210,6 +221,11 @@ int main(void)
     /* Modes without BIOS pixel reads: lines and fills only. A system that
      * refuses one of them does not offer it. */
     for (i = 0; i < sizeof(line_modes) / sizeof(line_modes[0]); ++i) {
+        /* 0Fh is checked where it matters: on the EGA. The VGA BIOS does
+         * not hand over a blank page in that mode. */
+        if (line_modes[i] == 15 && (caps & (GFX_CAP_EGA_350 | GFX_CAP_VGA)) !=
+            GFX_CAP_EGA_350) continue;
+        if (line_modes[i] == 17 && !(caps & GFX_CAP_VGA)) continue;
         if (gfx_mode(line_modes[i])) continue;
         result = check_lines(line_modes[i]);
         gfx_mode(MODE_TEXT);

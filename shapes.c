@@ -28,18 +28,45 @@ static void span(long left, long right, int y, int width, int color)
     gfx_run(&run, color);
 }
 
+/* The common line inside the view fits in 16-bit registers. */
+static void line_inside(int x0, int y0, int x1, int y1, int color)
+{
+    int dx = x1 - x0, dy = y1 - y0;
+    int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    gfx_run_t run;
+
+    run.x = x0;
+    run.y = y0;
+    run.steep = ay > ax;
+    run.step = (run.steep ? dy : dx) < 0 ? -1 : 1;
+    run.minor = (run.steep ? dx : dy) < 0 ? -1 : 1;
+    run.major = run.steep ? ay : ax;
+    run.rise = run.steep ? ax : ay;
+    run.count = run.major + 1;
+    if (!run.major) run.major = 1;      /* a single point */
+    run.remainder = (run.major - 1) >> 1;
+    run.room = run.rise;                /* it never leaves */
+    gfx_run(&run, color);
+}
+
 void gfx_line(int x0, int y0, int x1, int y1, int color)
 {
     int w, h, steep, first, last;
-    long dx = (long)x1 - x0, dy = (long)y1 - y0;
-    long major, rise, position, remainder;
+    long dx, dy, major, rise, position, remainder;
     unsigned long phase;
     gfx_run_t run;
 
     gfx_size(&w, &h);
     if (!w || (x0 < 0 && x1 < 0) || (x0 >= w && x1 >= w) ||
         (y0 < 0 && y1 < 0) || (y0 >= h && y1 >= h)) return;
+    if (x0 >= 0 && x0 < w && x1 >= 0 && x1 < w &&
+        y0 >= 0 && y0 < h && y1 >= 0 && y1 < h) {
+        line_inside(x0, y0, x1, y1, color);
+        return;
+    }
 
+    dx = (long)x1 - x0;
+    dy = (long)y1 - y0;
     /* Skip directly to the first visible major-axis coordinate. Keeping the
      * rounding phase gives exactly the pixels of the unclipped Bresenham
      * line. For signed 16-bit endpoints the product plus bias fits ulong. */
@@ -54,9 +81,13 @@ void gfx_line(int x0, int y0, int x1, int y1, int color)
     run.minor = y1 >= y0 ? 1 : -1;
     first = x0 < 0 ? 0 : (x0 >= w ? w - 1 : x0);
     last = x1 < 0 ? 0 : (x1 >= w ? w - 1 : x1);
-    phase = (unsigned long)(((long)first - x0) * run.step) * rise + (major - 1) / 2;
-    position = y0 + run.minor * (long)(phase / major);
-    remainder = phase % major;
+    position = y0;
+    remainder = (major - 1) >> 1;
+    if (first != x0) {          /* only a clipped start costs a division */
+        phase = (unsigned long)(((long)first - x0) * run.step) * rise + remainder;
+        position += run.minor * (long)(phase / major);
+        remainder = phase % major;
+    }
     run.count = (last - first) * run.step + 1;
     /* Walk to where the line enters the view across the minor axis. */
     while (position < 0 || position >= h) {
