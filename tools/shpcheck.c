@@ -112,6 +112,27 @@ static int blank(int mode, int w, int h)
     return 1;
 }
 
+/* A patterned row with a lit pixel on each side, over a lit background.
+ * Inverting what should now be lit, pixel by pixel, leaves a blank page
+ * only if the transfer wrote exactly its own pixels. */
+static int check_packed_row(int mode, int w, int h)
+{
+    static unsigned char row[61];
+    int i, x = 3, y = 5, count = sizeof(row);
+
+    for (i = -1; i <= count; ++i)
+        gfx_pixel(x + i, y, 1);
+    for (i = 0; i < count; ++i)
+        row[i] = ((i * 13 + (i >> 2)) & 2) >> 1;
+    if (gfx_scanline(x, y, row, count)) return 30;
+    gfx_pixel(x - 1, y, 129);
+    gfx_pixel(x + count, y, 129);
+    for (i = 0; i < count; ++i)
+        if (row[i])
+            gfx_pixel(x + i, y, 129);
+    return blank(mode, w, h) ? 0 : 31;
+}
+
 static int check_lines(int mode)
 {
     int w, h, y, color = mode == 19 ? 193 : mode == 4 ? 3 : mode >= 13 &&
@@ -137,6 +158,8 @@ static int check_lines(int mode)
     if (blank(mode, w, h)) return 26;
     draw_lines(w, h, color | 128, slow_line);
     if (!blank(mode, w, h)) return 27;
+    if (mode == MODE_HERCULES)              /* no BIOS reads for check_row */
+        return check_packed_row(mode, w, h);
     if (mode == 4) {                        /* both bits of a pixel */
         gfx_line(3, 3, 60, 40, 2);
         if (gfx_bios_read(3, 3) != 2 || gfx_bios_read(60, 40) != 2) return 28;

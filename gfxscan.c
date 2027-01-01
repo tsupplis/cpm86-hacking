@@ -5,28 +5,31 @@
 #include "gfxpriv.h"
 
 extern void gfx_vga_row(unsigned offset, const unsigned char *src, int count);
-extern void gfx_cga_row(unsigned offset, const unsigned char *src, int groups);
+extern void gfx_bit_row(unsigned segment, unsigned offset, const unsigned char *src,
+                        int groups);
 extern void gfx_cga4_row(unsigned offset, const unsigned char *src, int groups);
 extern void gfx_ega_row(unsigned offset, const unsigned char *src, int groups,
                         unsigned char *planes);
 
 extern void gfx_cga_byte(int offset, int mask, int bits, int op);
+extern void gfx_hgc_byte(int offset, int mask, int bits, int op);
 
-/* Both CGA layouts pack 1 << shift pixels per byte, the first in the top
- * bits. Partial bytes at the edges take one masked write each. */
-static void cga_scanline(int x, int y, const unsigned char *pixels, int count, int shift)
+/* The CGA layouts and the Hercules page pack 1 << shift pixels per byte,
+ * the first in the top bits. offset: of the line in its page. Partial bytes
+ * at the edges take one masked write each. */
+static void packed_scanline(unsigned offset, int x, const unsigned char *pixels, int count,
+                            int shift, int hercules)
 {
     int depth = 8 >> shift, last = (1 << shift) - 1, ink = (1 << depth) - 1;
     int groups, mask, bits;
-    /* Odd lines are in the second 8 KB bank. */
-    unsigned offset = (unsigned)(y >> 1) * 80 + ((y & 1) ? 8192 : 0) + (x >> shift);
 
+    offset += x >> shift;
     x &= last;
     while (count) {
         if (!x && count > last) {
             groups = count >> shift;
             if (depth == 1)
-                gfx_cga_row(offset, pixels, groups);
+                gfx_bit_row(hercules ? 0xb000 : 0xb800, offset, pixels, groups);
             else
                 gfx_cga4_row(offset, pixels, groups);
             offset += groups;
@@ -41,7 +44,10 @@ static void cga_scanline(int x, int y, const unsigned char *pixels, int count, i
             ++x;
         } while (--count && x <= last);
         x = (last + 1 - x) * depth;
-        gfx_cga_byte(offset++, mask << x, bits << x, GFX_COPY);
+        if (hercules)
+            gfx_hgc_byte(offset++, mask << x, bits << x, GFX_COPY);
+        else
+            gfx_cga_byte(offset++, mask << x, bits << x, GFX_COPY);
         x = 0;
     }
 }
@@ -73,11 +79,13 @@ int gfx_scanline(int x, int y, const unsigned char *pixels, int count)
 
     mask = 1;
     switch (v->mode) {
-    case MODE_CGA_320X200:
-        cga_scanline(x, y, pixels, count, 2);
-        return 0;
+    case MODE_CGA_320X200:      /* odd lines are in the second 8 KB bank */
     case MODE_CGA_640X200:
-        cga_scanline(x, y, pixels, count, 3);
+        packed_scanline((unsigned)(y >> 1) * 80 + ((y & 1) ? 8192 : 0), x, pixels, count,
+                        v->mode == MODE_CGA_320X200 ? 2 : 3, 0);
+        return 0;
+    case MODE_HERCULES:         /* four banks, 90 bytes a line */
+        packed_scanline((unsigned)(y & 3) * 8192 + (y >> 2) * 90, x, pixels, count, 3, 1);
         return 0;
     case MODE_EGA_320X200:
     case MODE_EGA_640X200:

@@ -32,10 +32,11 @@ vga_done:
             ret
 gfx_vga_row_ endp
 
-; gfx_cga_row(offset, src, groups): mode 06h holds eight pixels per byte with
-; the first in bit 7. Eight rotates replace every bit of the accumulator.
-            public gfx_cga_row_
-gfx_cga_row_ proc near
+; gfx_bit_row(segment, offset, src, groups): CGA mode 06h and the Hercules
+; page hold eight pixels per byte with the first in bit 7. Eight rotates
+; replace every bit of the accumulator.
+            public gfx_bit_row_
+gfx_bit_row_ proc near
             push bp
             mov bp,sp
             push es
@@ -43,11 +44,10 @@ gfx_cga_row_ proc near
             push di
             push bx
             push cx
-            mov ax,0B800h
-            mov es,ax
-            mov di,4[bp]
-            mov si,6[bp]
-            mov cx,8[bp]
+            mov es,4[bp]
+            mov di,6[bp]
+            mov si,8[bp]
+            mov cx,10[bp]
             cld
 cga_group:
             mov ah,8
@@ -67,7 +67,7 @@ cga_index:
             pop es
             pop bp
             ret
-gfx_cga_row_ endp
+gfx_bit_row_ endp
 
 ; gfx_cga4_row(offset, src, groups): mode 04h holds four 2-bit pixels per
 ; byte with the first in bits 7-6. Four shifts by two replace the accumulator.
